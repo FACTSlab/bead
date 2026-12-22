@@ -24,8 +24,9 @@ Each experiment has its own folder:
 | `exp_e/e1/` | **E-1. Verb cross-validation on all the data**: 10 models, each holding out 100 verbs | done |
 | `exp_e/e2/` | **E-2. Leave one frame out, on held-out verbs**: 50 models, each missing one frame, against a model that saw every frame | done |
 | `exp_f/` | **F. Frame and verb families**: training on one member of every family vs an equally large random sample, with families from the ratings (a) or from linguistic classes (b), for frames (F-1) and verbs (F-2) | done |
+| `exp_g/` | **G. Verb coverage**: every verb in a few frames vs a few verbs in every frame at equal ratings (G-1), and training without one kind of verb (G-2) | built, not run |
 
-`shared/` holds the dataset loaders, the rating-pair helpers of E and F, the zero-shot baseline and the A–D training pipeline; `tests/` holds the tests of E-1, E-2, F and the shared code.
+`shared/` holds the dataset loaders, the rating-pair helpers of E and F, the zero-shot baseline and the A–D training pipeline; `tests/` holds the tests of E-1, E-2, F, G and the shared code.
 
 ## Summary
 
@@ -184,6 +185,16 @@ References on the same test verbs (pooled): zero-shot 0.525, E-2's control (750 
 - **Verbs and frames differ.** Covering every PCA frame family gives +0.05 on unseen frames (F-1a), but covering every verb family gives nothing on unseen verbs. With all 50 frames trained, 87 random verbs already reach 0.71–0.72, 95% of the control's 0.751 with 12% of its ratings.
 - In 34 of 40 runs the best epoch is the first.
 
+## G: verb coverage (`exp_g/`)
+
+G asks how ratings should be spread over verbs, with two comparisons. Every run uses E-2's verb split (200 test, 50 dev, 750 training verbs), E-1's trainer and F-2's cap of 21,679 ratings, and scores all sentences.
+
+**G-1, sparse vs dense.** At the same number of ratings, is it better to rate every verb in a few frames or a few verbs in every frame? The dense arm is F-2a's random arm: 87 random verbs × all 50 frames. Those runs stopped on another random 5,000-pair subset of the same dev verbs' pairs than G's runs do. The sparse arms take all 750 training verbs × 6 frames each, a different set for each verb. In `sparse_random`, a verb takes the frames used least so far, so every frame gets 90 verbs. In `sparse_family`, it takes one frame from each of F-1a's 6 PCA frame families, so frames from small families get more verbs (up to 188) than frames from large ones (from 57). The PCA families were found from the training verbs' ratings in all 50 frames, which a real sparse design would not have. 10 runs per arm.
+
+**G-2, left-out verb kind.** Does a model predict a kind of verb that it never trained on? The kinds are psych verbs (VerbNet group 31) and communication verbs (group 37). `kind_out` trains without the kind's verbs (177 psych or 136 communication verbs), `random_out` without equally many random training verbs, both on all 50 frames. The kind's verbs are also left out of both arms' dev set. 10 runs per kind and arm. The test is on the kind's test verbs (43 psych, 36 communication), with the other test verbs next to it for comparison. With so few verbs, only fairly large differences can be detected.
+
+The analysis compares the arms' mean pooled, within-frame and within-verb ρ. CIs resample test verbs and, per arm, its runs; p-values permute the runs' arm labels. All verbs here are clause-embedding, so G cannot show how a model does on verbs that are not.
+
 ## Layout and pipeline
 
 ```
@@ -196,7 +207,8 @@ data_efficiency/
   exp_e/e1/     config_e1.yaml, folds.py, train_cv.py, analyze_cv.py, figures_e1.py   items/, results/, logs/
   exp_e/e2/     config_e2.yaml, split_e2.py, train_e2.py, analyze_e2.py, figures_e2.py   items/, results/, logs/
   exp_f/        config_f.yaml, f1b_families.yaml, design_f.py, design_f2.py, train_f.py, analyze_f1.py, analyze_f2.py, figures_f.py   items/, results/, logs/
-  tests/        tests of E-1, E-2, F and shared/
+  exp_g/        config_g.yaml, design_g.py, train_g.py, analyze_g.py, run_local.sh   items/, results/, logs/
+  tests/        tests of E-1, E-2, F, G and shared/
   check.sh      lint and tests
   check_results.py, reference_tables/   E-2's and F's analysis tables, to detect changed results
 ```
@@ -223,6 +235,11 @@ uv run python -m exp_f.design_f2                # exp_f/items/design_f2.json: Ve
 uv run python -m exp_f.train_f --sub f2 --run 0 # run 0 -> exp_f/results/runs/f2a_family_d00/
 uv run python -m exp_f.analyze_f2               # -> exp_f/results/analysis/f2_{runs,verbs,summary}.csv (~1 min)
 uv run --with matplotlib python -m exp_f.figures_f   # -> exp_f/results/figures/{f1a,f1b,f2a,f2b}.{pdf,png}, one per sub-experiment with analysis tables
+# G (reads F's designs; its dense arm is F-2a's random runs)
+uv run python -m exp_g.design_g                 # exp_g/items/design_g.json: 70 runs (G-1 sparse 0-19, G-2 20-59, G-1 dense retrained 60-69, optional)
+uv run python -m exp_g.train_g --run 0          # run 0 -> exp_g/results/runs/g1_sparse_random_d00/
+./exp_g/run_local.sh 0 19                       # runs 0-19 one after another; finished runs are skipped
+uv run python -m exp_g.analyze_g                # -> exp_g/results/analysis/g_{runs,summary}.csv (works on partial runs)
 uv run pytest tests/ --no-cov
 ./check.sh                                      # lint and every test, A-D's included
 uv run python check_results.py                  # rerun E-2's and F's analyses, compare with reference_tables/ (~2 min; --update replaces it)
@@ -236,6 +253,6 @@ uv run pytest shared/pipeline_ad/tests --no-cov
 
 A–D's code in `shared/pipeline_ad/` is kept as it was run, except that every script takes `--config` and resolves the config's paths from the config's folder, so each experiment's items and results sit in its own folder. Its items are not kept and are regenerated by the first two commands; the analysis then reproduces the stored tables from the stored runs. The pair-input adapter of experiment A was written for an earlier bead and does not train on bead 0.13.0 (one of its tests fails for that reason). A trains through a local adapter of bead's `ForcedChoiceModel` (last-token pooling for `gpt2`), and B–D through the local per-sentence scorer `bt_scorer.py`; E-1, E-2 and F use bead's own independent scoring.
 
-**Many runs.** Each training command trains one run, so a sweep can be split over machines or cluster jobs. A run whose directory already has `metrics.json` is skipped. An F run stops with an error instead if it was trained on a different design (other training frames, training verbs or rating cap); `--force` retrains it.
+**Many runs.** Each training command trains one run, so a sweep can be split over machines or cluster jobs. A run whose directory already has `metrics.json` is skipped. An F or G run stops with an error instead if it was trained on a different design (other training frames, training verbs or rating cap); `--force` retrains it.
 
 E-2 has 153 runs: seeds 0–2 (`--rep`) of the 50 frame models and of the control.

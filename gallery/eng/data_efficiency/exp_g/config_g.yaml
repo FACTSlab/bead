@@ -1,0 +1,75 @@
+# Experiment G: verb coverage. Every run uses experiment E-2's verb split
+# (200 test / 50 dev / 750 training verbs), experiment E-1's trainer and
+# experiment F-2's rating cap.
+#
+# G-1, sparse vs dense: all 750 training verbs x 6 frames each, against F-2a's
+# random arm (87 random verbs x all 50 frames) at the same number of ratings.
+# G-2, left-out verb kind: training without one kind of verb, against training
+# without equally many random verbs, tested on the test verbs of that kind.
+# Overview: ../README.md
+
+project:
+  name: "data_efficiency"
+  language_code: "eng"
+  description: "Verb coverage of the training data for a per-sentence acceptability scorer"
+  version: "0.6.0"
+
+paths:                                    # relative to this folder
+  sentences: "../exp_e/e1/items/sentences.jsonl"
+  ratings: "../exp_e/e1/items/ratings.jsonl"
+  split: "../exp_e/e2/items/split.json"
+  design_f1: "../exp_f/items/design_f1.json"   # F-1a's PCA frame families
+  design_f2: "../exp_f/items/design_f2.json"   # F-2a's random arm, VerbNet groups, cap
+  dense_runs_dir: "../exp_f/results/runs"      # F-2a's trained runs
+  zero_shot_dir: "../exp_e/e1/results/zero_shot"
+  design: "items/design_g.json"           # written by design_g.py
+  runs_dir: "results/runs"                # one directory per run id
+  analysis_dir: "results/analysis"
+
+# sparse_random: each verb takes the frames used least so far (ties at random),
+# so every frame gets the same number of verbs. sparse_family: each verb takes
+# one frame from each of F-1a's 6 PCA frame families, the least used in it
+g1:
+  n_frames: 6                             # sparse_random; as many as the families
+  n_draws: 10
+  seed: 0
+
+# kinds are VerbNet groups (any membership). kind_out: the training verbs
+# without the kind; random_out: without equally many random training verbs. The
+# kind's verbs are also left out of both arms' dev verbs
+g2:
+  kinds:
+    psych: "31"
+    communication: "37"
+  n_draws: 10
+  seed: 1
+
+# run t uses pair and init seed `seed` + t (F: 0-39 and 100-139). Dense runs
+# keep F-2a's seeds. dev_seed draws the same dev pairs for every G run with the
+# same dev verbs; F-2a's stored runs used another subset of the same pool
+seed: 200
+dev_seed: 1100
+max_dev_pairs: 5000
+
+# experiment E-1's trainer, unchanged
+training:
+  model: "bert-base-uncased"
+  encoder_mode: "dual_encoder"
+  scoring_mode: "independent"
+  mixed_effects_mode: "fixed"
+  learning_rate: 2.0e-5
+  batch_size: 32
+  epochs: 3
+  early_stopping_patience: 1
+  max_length: 64
+  device: "auto"
+
+scoring:
+  reference_sentence: "Someone knew that something happened."
+
+# analysis (analyze_g.py): CIs resample test verbs and, per arm, its runs;
+# p-values permute the arm labels of the runs
+analysis:
+  n_bootstrap: 1000
+  n_permutations: 10000
+  seed: 0
