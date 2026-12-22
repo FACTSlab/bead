@@ -1,0 +1,103 @@
+# Experiment E-1: 10-fold verb cross-validation. Each fold trains bert-base-uncased
+# on the ratings of 9 folds' verbs (all 50 frames) with bead's ForcedChoiceModel
+# per-sentence (independent) scoring, and every fold model scores every sentence.
+# Overview: ../README.md
+
+project:
+  name: "data_efficiency"
+  language_code: "eng"
+  description: "Verb cross-validation of a per-sentence acceptability scorer"
+  version: "0.3.0"
+
+paths:                              # relative to this folder
+  cache_dir: "../../.cache"            # MegaAcceptability download, shared by all experiments
+  results_dir: "results"            # zero_shot.py writes results/zero_shot/
+  sentences: "items/sentences.jsonl"
+  ratings: "items/ratings.jsonl"
+  folds: "items/folds.json"
+  runs_dir: "results/runs"          # one directory per fold: fold0 ... fold9
+  pilot_dir: "results/pilot"        # fold-0 pilot runs (pair count)
+  zero_shot_dir: "results/zero_shot"
+  analysis_dir: "results/analysis"
+
+# MegaAcceptability v1.2 (White & Rawlins 2020)
+data:
+  source_url: "http://megaattitude.io/projects/mega-acceptability/mega-acceptability-v1.zip"
+  dataset_dir: "mega-acceptability-v1"
+  raw_file: "mega-acceptability-v1.tsv"
+  normalized_file: "mega-acceptability-v1-normalized.tsv"
+  native_only: true
+
+# verbs shuffled with `seed` and dealt into n_folds folds (random, not
+# stratified). fold k tests on its verbs; dev_verbs verbs of the other folds
+# (drawn with seed + k) are held out of fold k's training for early stopping
+folds:
+  n_folds: 10
+  seed: 0
+  dev_verbs: 50
+
+# Likert -> 2AFC: two ratings by the same rater with different responses; the
+# higher-rated sentence wins. The full pool has ~65M such pairs. n_train_pairs
+# "per_rating": every training rating anchors one pair with a uniform non-tied
+# partner of the same rater (~212k pairs per fold, so every rating is used); an
+# integer samples that many pairs with `weighting` (the pilot). Dev pairs:
+# n_dev_pairs sampled with `weighting` from the fold's dev verbs.
+# weighting "rating": draw a rater with probability proportional to its number
+# of ratings, then one of its non-tied pairs uniformly. "pair": every non-tied
+# within-rater pair is equally likely (raters weighted by their pair count,
+# ~ratings squared)
+pairs:
+  weighting: "rating"
+  n_train_pairs: "per_rating"       # pilot: dev CE plateaus by 30k-100k sampled pairs
+  n_dev_pairs: 5000
+  seed: 0
+
+# bead ForcedChoiceModel. independent scoring: each sentence is encoded alone
+# and one shared scalar head gives a(s); P(A) = sigmoid(a(A) - a(B)).
+# fixed = no rater effects: pairs built from Likert ratings carry no A/B
+# position. bead's loop takes `epochs` passes over the (once-shuffled) pairs,
+# checks dev cross-entropy after each and stops after early_stopping_patience
+# epochs without improvement, restoring the best state
+training:
+  model: "bert-base-uncased"
+  encoder_mode: "dual_encoder"
+  scoring_mode: "independent"
+  mixed_effects_mode: "fixed"
+  learning_rate: 2.0e-5
+  batch_size: 32                    # pairs per step (also bead's prediction batch)
+  epochs: 3
+  early_stopping_patience: 1
+  max_length: 64                    # tokens of one sentence
+  seed: 0                           # head init; the same for every fold
+  device: "auto"                    # auto = mps, then cuda, then cpu
+
+# per-sentence score: bead has no single-sentence call, so each sentence s is
+# scored as option A against one fixed reference sentence; logit P(A) =
+# a(s) - a(ref), which orders sentences exactly as a(s) does
+scoring:
+  reference_sentence: "Someone knew that something happened."
+
+# fold-0 pilot: train_cv.py --fold 0 --pairs N at each count, summarized on
+# the fold's dev verbs by analyze_cv.py --pilot, to fix pairs.n_train_pairs
+pilot:
+  fold: 0
+  n_train_pairs: [2000, 10000, 30000, 100000]   # 300k not run (plateau)
+
+# reproducibility: fold `fold` is retrained `reps` more times (train_cv.py
+# --rep r: pair seed + 100 r, init seed + r; same dev pairs), so 3 models trained
+# on the same verbs score the same held-out verbs. run_e.sh array tasks 10, 11
+replicates:
+  fold: 0
+  reps: [1, 2]
+
+# zero-shot baseline (zero_shot.py)
+models:
+  bert-base-uncased: { pooling: "first" }
+
+# analysis (analyze_cv.py): held-out E1 / E4 per fold and pooled, per frame,
+# with the split-half noise ceiling and the zero-shot baseline; agreement among
+# the fold models. CIs resample verbs
+analysis:
+  n_bootstrap: 1000
+  n_splits: 50                      # random split-halves of each sentence's raters
+  seed: 0

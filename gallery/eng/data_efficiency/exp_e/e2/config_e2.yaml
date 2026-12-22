@@ -1,0 +1,68 @@
+# Experiment E-2: leave one frame out, on held-out verbs. One fixed verb split
+# (test / dev / train). Frame model f trains bert-base-uncased on the training
+# verbs x the other 49 frames; the control trains on the training verbs x all 50
+# frames. Every run is capped at the same number of training ratings, and each
+# configuration is trained with several seeds. Tests: frame f x the test verbs,
+# where both the verb and (for model f) the frame are unseen.
+# Overview: ../README.md
+
+project:
+  name: "data_efficiency"
+  language_code: "eng"
+  description: "Leave-one-frame-out cross-validation of a per-sentence acceptability scorer"
+  version: "0.4.0"
+
+paths:                                    # relative to this folder
+  sentences: "../e1/items/sentences.jsonl"   # written by experiment E-1's folds.py
+  ratings: "../e1/items/ratings.jsonl"
+  split: "items/split.json"                 # written by split_e2.py
+  runs_dir: "results/runs"                  # frame{ii}_rep{r}/, control_rep{r}/
+  smoke_dir: "results/smoke"                # --pairs runs (quick checks)
+  zero_shot_dir: "../e1/results/zero_shot"   # same sentences as experiment E-1
+  analysis_dir: "results/analysis"
+
+# verbs shuffled with `seed`: the first n_test are test verbs, the next n_dev
+# dev verbs, the rest training verbs. The cap is the smallest training-rating
+# count over the 51 configurations (50 held-out frames + the control)
+split:
+  n_test: 200
+  n_dev: 50
+  seed: 0
+
+# capping: a run with more ratings than the cap drops the surplus spread
+# equally over its training frames (the remainder one each in randomly chosen
+# frames), ratings within a frame at random, all with the run's pair seed.
+# Pairs are then built from the kept ratings only, as in experiment E-1: every
+# kept rating anchors one pair with a uniform non-tied partner of the same rater.
+# Dev pairs: n_dev_pairs from the dev verbs x the run's training frames
+pairs:
+  weighting: "rating"
+  n_dev_pairs: 5000
+  seed: 0
+
+# experiment E-1's trainer, unchanged
+training:
+  model: "bert-base-uncased"
+  encoder_mode: "dual_encoder"
+  scoring_mode: "independent"
+  mixed_effects_mode: "fixed"
+  learning_rate: 2.0e-5
+  batch_size: 32
+  epochs: 3
+  early_stopping_patience: 1
+  max_length: 64
+  seed: 0
+  device: "auto"
+
+scoring:
+  reference_sentence: "Someone knew that something happened."
+
+# seeds per configuration: rep r uses pair seed + 100 r and init seed + r
+reps: [0, 1, 2]
+
+# analysis (analyze_e2.py): CIs resample test verbs and, independently per
+# configuration, its seeds
+analysis:
+  n_bootstrap: 1000
+  n_splits: 50
+  seed: 0

@@ -35,5 +35,7 @@ tests/fixtures/cli_work/
 /trial_config_*.json
 /*.jzip
 .claude/
+# per-project Claude Code instruction files (local, like .claude/)
+CLAUDE.md
 # Hypothesis example database
 .hypothesis/

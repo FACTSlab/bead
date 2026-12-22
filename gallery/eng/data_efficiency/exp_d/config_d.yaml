@@ -1,0 +1,332 @@
+# English data efficiency, experiment D: wide-shallow vs narrow-deep training
+# data on one frame at a time. 50 sub-experiments (d01-d50), one per
+# MegaAcceptability frame, each trained on its frame and tested on it with
+# held-out verbs, with the per-sentence scorer (as experiment B), BERT and gpt2.
+# Same scripts as config.yaml, run with --config config_d.yaml; separate items
+# and results. Overview: README.md
+
+project:
+  name: "data_efficiency"
+  language_code: "eng"
+  description: "Training-data shape (ratings per sentence) for an acceptability classifier"
+  version: "0.2.0"
+
+paths:
+  cache_dir: "../.cache"
+  items_dir: "items"
+  results_dir: "results"
+  sentences: "items/sentences.jsonl"
+  ratings: "items/ratings.jsonl"
+  split: "items/split.json"
+  conditions: "items/conditions.jsonl"
+  runs_dirs:
+    pair: "results/runs"
+    bt: "results/runs_bt"
+
+# MegaAcceptability v1.2 (White & Rawlins 2020)
+data:
+  source_url: "http://megaattitude.io/projects/mega-acceptability/mega-acceptability-v1.zip"
+  dataset_dir: "mega-acceptability-v1"
+  raw_file: "mega-acceptability-v1.tsv"
+  normalized_file: "mega-acceptability-v1-normalized.tsv"
+  native_only: true
+
+# verb split: the same as config.yaml (same seed and stratifying frames), so
+# the test verbs match experiments A, B and C
+split:
+  seed: 42
+  ratio: { train: 7, dev: 1, test: 2 }
+  stratify_frames: ["NP Ved", "NP Ved NP"]
+
+# training conditions. a condition at budget N and depth R takes
+# V = N // R train-pool verbs of the one training frame and R ratings per
+# sentence; nested within a seed as in config.yaml. every frame has 700 train
+# verbs (about 3,490 ratings), so 700 = R1 over all of them and "all" is the
+# whole pool at R5
+conditions:
+  depths: [1, 5]
+  seeds: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]
+  budgets:
+    d01: &budgets [150, 300, 450, 600, 700, "all"]
+    d02: *budgets
+    d03: *budgets
+    d04: *budgets
+    d05: *budgets
+    d06: *budgets
+    d07: *budgets
+    d08: *budgets
+    d09: *budgets
+    d10: *budgets
+    d11: *budgets
+    d12: *budgets
+    d13: *budgets
+    d14: *budgets
+    d15: *budgets
+    d16: *budgets
+    d17: *budgets
+    d18: *budgets
+    d19: *budgets
+    d20: *budgets
+    d21: *budgets
+    d22: *budgets
+    d23: *budgets
+    d24: *budgets
+    d25: *budgets
+    d26: *budgets
+    d27: *budgets
+    d28: *budgets
+    d29: *budgets
+    d30: *budgets
+    d31: *budgets
+    d32: *budgets
+    d33: *budgets
+    d34: *budgets
+    d35: *budgets
+    d36: *budgets
+    d37: *budgets
+    d38: *budgets
+    d39: *budgets
+    d40: *budgets
+    d41: *budgets
+    d42: *budgets
+    d43: *budgets
+    d44: *budgets
+    d45: *budgets
+    d46: *budgets
+    d47: *budgets
+    d48: *budgets
+    d49: *budgets
+    d50: *budgets
+  # Likert -> 2AFC: within-rater pairs (argument_structure's
+  # build_per_annotator_pairs), built from the condition's ratings only
+  pairing:
+    scope: "all"          # all, same_verb, or same_frame
+    drop_ties: true
+    max_per_annotator: null
+
+# experiments: d01-d50, one per frame, each training on its frame and testing on
+# it with held-out verbs (test_train). no experiment scores another's frame
+experiments:
+  d01: { description: "NP Ved", train_frames: ["NP Ved"], test_frames: [], seen_group: "test_train" }
+  d02: { description: "NP Ved NP", train_frames: ["NP Ved NP"], test_frames: [], seen_group: "test_train" }
+  d03: { description: "NP Ved NP to NP", train_frames: ["NP Ved NP to NP"], test_frames: [], seen_group: "test_train" }
+  d04: { description: "NP Ved about NP", train_frames: ["NP Ved about NP"], test_frames: [], seen_group: "test_train" }
+  d05: { description: "NP Ved to NP that S", train_frames: ["NP Ved to NP that S"], test_frames: [], seen_group: "test_train" }
+  d06: { description: "NP Ved to NP that S[+future]", train_frames: ["NP Ved to NP that S[+future]"], test_frames: [], seen_group: "test_train" }
+  d07: { description: "NP Ved to NP that S[-tense]", train_frames: ["NP Ved to NP that S[-tense]"], test_frames: [], seen_group: "test_train" }
+  d08: { description: "NP Ved to NP whether S", train_frames: ["NP Ved to NP whether S"], test_frames: [], seen_group: "test_train" }
+  d09: { description: "NP Ved to NP whether S[+future]", train_frames: ["NP Ved to NP whether S[+future]"], test_frames: [], seen_group: "test_train" }
+  d10: { description: "NP Ved about whether S", train_frames: ["NP Ved about whether S"], test_frames: [], seen_group: "test_train" }
+  d11: { description: "NP Ved for NP to VP", train_frames: ["NP Ved for NP to VP"], test_frames: [], seen_group: "test_train" }
+  d12: { description: "NP Ved that S", train_frames: ["NP Ved that S"], test_frames: [], seen_group: "test_train" }
+  d13: { description: "NP Ved that S[+future]", train_frames: ["NP Ved that S[+future]"], test_frames: [], seen_group: "test_train" }
+  d14: { description: "NP Ved that S[-tense]", train_frames: ["NP Ved that S[-tense]"], test_frames: [], seen_group: "test_train" }
+  d15: { description: "NP Ved S", train_frames: ["NP Ved S"], test_frames: [], seen_group: "test_train" }
+  d16: { description: "NP Ved whether S", train_frames: ["NP Ved whether S"], test_frames: [], seen_group: "test_train" }
+  d17: { description: "NP Ved whether S[+future]", train_frames: ["NP Ved whether S[+future]"], test_frames: [], seen_group: "test_train" }
+  d18: { description: "NP Ved whether to VP", train_frames: ["NP Ved whether to VP"], test_frames: [], seen_group: "test_train" }
+  d19: { description: "NP Ved whichNP S", train_frames: ["NP Ved whichNP S"], test_frames: [], seen_group: "test_train" }
+  d20: { description: "NP Ved whichNP to VP", train_frames: ["NP Ved whichNP to VP"], test_frames: [], seen_group: "test_train" }
+  d21: { description: "NP Ved to VP[+eventive]", train_frames: ["NP Ved to VP[+eventive]"], test_frames: [], seen_group: "test_train" }
+  d22: { description: "NP Ved to VP[-eventive]", train_frames: ["NP Ved to VP[-eventive]"], test_frames: [], seen_group: "test_train" }
+  d23: { description: "NP Ved VPing", train_frames: ["NP Ved VPing"], test_frames: [], seen_group: "test_train" }
+  d24: { description: "NP Ved so", train_frames: ["NP Ved so"], test_frames: [], seen_group: "test_train" }
+  d25: { description: "NP Ved NP that S", train_frames: ["NP Ved NP that S"], test_frames: [], seen_group: "test_train" }
+  d26: { description: "NP Ved NP that S[+future]", train_frames: ["NP Ved NP that S[+future]"], test_frames: [], seen_group: "test_train" }
+  d27: { description: "NP Ved NP that S[-tense]", train_frames: ["NP Ved NP that S[-tense]"], test_frames: [], seen_group: "test_train" }
+  d28: { description: "NP Ved NP whether S", train_frames: ["NP Ved NP whether S"], test_frames: [], seen_group: "test_train" }
+  d29: { description: "NP Ved NP whether S[+future]", train_frames: ["NP Ved NP whether S[+future]"], test_frames: [], seen_group: "test_train" }
+  d30: { description: "NP Ved NP whichNP S", train_frames: ["NP Ved NP whichNP S"], test_frames: [], seen_group: "test_train" }
+  d31: { description: "NP Ved NP to VP[+eventive]", train_frames: ["NP Ved NP to VP[+eventive]"], test_frames: [], seen_group: "test_train" }
+  d32: { description: "NP Ved NP to VP[-eventive]", train_frames: ["NP Ved NP to VP[-eventive]"], test_frames: [], seen_group: "test_train" }
+  d33: { description: "NP Ved NP VP", train_frames: ["NP Ved NP VP"], test_frames: [], seen_group: "test_train" }
+  d34: { description: "NP Ved NP VPing", train_frames: ["NP Ved NP VPing"], test_frames: [], seen_group: "test_train" }
+  d35: { description: "NP was Ved", train_frames: ["NP was Ved"], test_frames: [], seen_group: "test_train" }
+  d36: { description: "NP was Ved about NP", train_frames: ["NP was Ved about NP"], test_frames: [], seen_group: "test_train" }
+  d37: { description: "NP was Ved about whether S", train_frames: ["NP was Ved about whether S"], test_frames: [], seen_group: "test_train" }
+  d38: { description: "NP was Ved that S", train_frames: ["NP was Ved that S"], test_frames: [], seen_group: "test_train" }
+  d39: { description: "NP was Ved that S[+future]", train_frames: ["NP was Ved that S[+future]"], test_frames: [], seen_group: "test_train" }
+  d40: { description: "NP was Ved that S[-tense]", train_frames: ["NP was Ved that S[-tense]"], test_frames: [], seen_group: "test_train" }
+  d41: { description: "NP was Ved S", train_frames: ["NP was Ved S"], test_frames: [], seen_group: "test_train" }
+  d42: { description: "NP was Ved whether S", train_frames: ["NP was Ved whether S"], test_frames: [], seen_group: "test_train" }
+  d43: { description: "NP was Ved whether S[+future]", train_frames: ["NP was Ved whether S[+future]"], test_frames: [], seen_group: "test_train" }
+  d44: { description: "NP was Ved whether to VP", train_frames: ["NP was Ved whether to VP"], test_frames: [], seen_group: "test_train" }
+  d45: { description: "NP was Ved whichNP S", train_frames: ["NP was Ved whichNP S"], test_frames: [], seen_group: "test_train" }
+  d46: { description: "NP was Ved whichNP to VP", train_frames: ["NP was Ved whichNP to VP"], test_frames: [], seen_group: "test_train" }
+  d47: { description: "NP was Ved to VP[+eventive]", train_frames: ["NP was Ved to VP[+eventive]"], test_frames: [], seen_group: "test_train" }
+  d48: { description: "NP was Ved to VP[-eventive]", train_frames: ["NP was Ved to VP[-eventive]"], test_frames: [], seen_group: "test_train" }
+  d49: { description: "NP was Ved so", train_frames: ["NP was Ved so"], test_frames: [], seen_group: "test_train" }
+  d50: { description: "S, I V", train_frames: ["S, I V"], test_frames: [], seen_group: "test_train" }
+
+# trainers. both train on the same conditions' pairs
+training:
+  # experiments A-1/A-2: bead's ForcedChoiceModel, trained as argument_structure
+  # trains its acceptability model. both options go into one input and a new
+  # head gives two logits (A or B). bead's Hugging Face trainer runs `epochs`
+  # epochs and stops when dev cross-entropy has not improved for
+  # `early_stopping_patience` epochs, restoring the best weights. each test set
+  # is then scored round-robin: a sentence's score is its mean probability of
+  # winning against every other sentence of its set, in both orders
+  pair:
+    learning_rate: 2.0e-5
+    batch_size: 16              # pairs per step
+    epochs: 10
+    early_stopping_patience: 2  # epochs without dev improvement
+    # fixed = no rater intercepts: bead's trainer never optimizes them, and
+    # pairs built from Likert ratings carry no rater preference for A or B
+    mixed_effects_mode: "fixed"
+    max_length: 64              # tokens of the joined pair
+    score_chunk_size: 512       # pairs per prediction batch (round-robin, train metrics)
+    device: "auto"              # auto = mps, then cuda, then cpu
+  # experiments B-1/B-2: a per-sentence Bradley-Terry scorer (bt_scorer.py).
+  # each sentence gets one score a(s); P(A preferred) = sigmoid(a(A) - a(B)).
+  # `epochs` passes over the pairs, clamped to min_steps-max_steps; dev pair
+  # accuracy is checked dev_checks times, stopping after
+  # `early_stopping_patience` checks without improvement (best weights kept).
+  # test sentences are scored directly
+  bt:
+    learning_rate: 2.0e-5
+    batch_size: 32              # pairs per step
+    epochs: 5
+    min_steps: 200
+    max_steps: 2000
+    dev_checks: 10
+    early_stopping_patience: 3  # dev checks without improvement
+    warmup_fraction: 0.06
+    weight_decay: 0.01
+    max_grad_norm: 1.0
+    max_length: 64              # tokens of one sentence
+    dev_max_pairs: 4000
+    score_batch_size: 256       # sentences per scoring batch
+    device: "auto"
+
+# models. pooling: "first" token for masked models, "last" real token for
+# autoregressive ones, which has read both options
+models:
+  bert-base-uncased: { pooling: "first" }
+  openai-community/gpt2: { pooling: "last" }
+
+# the runs to train: R 1 vs R 5 at 150-700 ratings plus the full pool at R 5,
+# 10 seeds (3 for the full pool), the per-sentence scorer (bt). all 50 frames,
+# listed in select_frames.py's order (items/frame_order.json); on the cluster
+# run_d.sh runs one frame per array task in that order
+grid:
+  models: ["bert-base-uncased", "openai-community/gpt2"]
+  trainers: ["bt"]
+  depths: [1, 5]
+  budgets:
+    d32: &grid_budgets [150, 300, 450, 600, 700, "all"]     #  1. rank 26, NP Ved NP to VP[-eventive]
+    d14: *grid_budgets                                      #  2. rank 13, NP Ved that S[-tense]
+    d38: *grid_budgets                                      #  3. rank 38, NP was Ved that S
+    d48: *grid_budgets                                      #  4. rank  7, NP was Ved to VP[-eventive]
+    d09: *grid_budgets                                      #  5. rank 32, NP Ved to NP whether S[+future]
+    d19: *grid_budgets                                      #  6. rank 19, NP Ved whichNP S
+    d25: *grid_budgets                                      #  7. rank 44, NP Ved NP that S
+    d34: *grid_budgets                                      #  8. rank  4, NP Ved NP VPing
+    d33: *grid_budgets                                      #  9. rank 29, NP Ved NP VP
+    d03: *grid_budgets                                      # 10. rank 16, NP Ved NP to NP
+    d40: *grid_budgets                                      # 11. rank 41, NP was Ved that S[-tense]
+    d16: *grid_budgets                                      # 12. rank 10, NP Ved whether S
+    d44: *grid_budgets                                      # 13. rank 35, NP was Ved whether to VP
+    d11: *grid_budgets                                      # 14. rank 22, NP Ved for NP to VP
+    d28: *grid_budgets                                      # 15. rank 47, NP Ved NP whether S
+    d02: *grid_budgets                                      # 16. rank  2, NP Ved NP
+    d49: *grid_budgets                                      # 17. rank 27, NP was Ved so
+    d21: *grid_budgets                                      # 18. rank 15, NP Ved to VP[+eventive]
+    d43: *grid_budgets                                      # 19. rank 40, NP was Ved whether S[+future]
+    d17: *grid_budgets                                      # 20. rank  8, NP Ved whether S[+future]
+    d37: *grid_budgets                                      # 21. rank 33, NP was Ved about whether S
+    d22: *grid_budgets                                      # 22. rank 21, NP Ved to VP[-eventive]
+    d41: *grid_budgets                                      # 23. rank 46, NP was Ved S
+    d04: *grid_budgets                                      # 24. rank  5, NP Ved about NP
+    d06: *grid_budgets                                      # 25. rank 30, NP Ved to NP that S[+future]
+    d47: *grid_budgets                                      # 26. rank 18, NP was Ved to VP[+eventive]
+    d26: *grid_budgets                                      # 27. rank 43, NP Ved NP that S[+future]
+    d13: *grid_budgets                                      # 28. rank 11, NP Ved that S[+future]
+    d07: *grid_budgets                                      # 29. rank 36, NP Ved to NP that S[-tense]
+    d31: *grid_budgets                                      # 30. rank 24, NP Ved NP to VP[+eventive]
+    d45: *grid_budgets                                      # 31. rank 49, NP was Ved whichNP S
+    d01: *grid_budgets                                      # 32. rank  1, NP Ved
+    d18: *grid_budgets                                      # 33. rank 14, NP Ved whether to VP
+    d42: *grid_budgets                                      # 34. rank 39, NP was Ved whether S
+    d10: *grid_budgets                                      # 35. rank 20, NP Ved about whether S
+    d29: *grid_budgets                                      # 36. rank 45, NP Ved NP whether S[+future]
+    d24: *grid_budgets                                      # 37. rank 17, NP Ved so
+    d46: *grid_budgets                                      # 38. rank 42, NP was Ved whichNP to VP
+    d50: *grid_budgets                                      # 39. rank 23, S, I V
+    d27: *grid_budgets                                      # 40. rank 48, NP Ved NP that S[-tense]
+    d23: *grid_budgets                                      # 41. rank  3, NP Ved VPing
+    d15: *grid_budgets                                      # 42. rank 28, NP Ved S
+    d20: *grid_budgets                                      # 43. rank  9, NP Ved whichNP to VP
+    d08: *grid_budgets                                      # 44. rank 34, NP Ved to NP whether S
+    d12: *grid_budgets                                      # 45. rank  6, NP Ved that S
+    d05: *grid_budgets                                      # 46. rank 31, NP Ved to NP that S
+    d35: *grid_budgets                                      # 47. rank 12, NP was Ved
+    d39: *grid_budgets                                      # 48. rank 37, NP was Ved that S[+future]
+    d36: *grid_budgets                                      # 49. rank 25, NP was Ved about NP
+    d30: *grid_budgets                                      # 50. rank 50, NP Ved NP whichNP S
+  seeds: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]
+  full_pool_seeds: [0, 1, 2]
+
+# analysis (analyze.py): E1 on each run frame's held-out verbs (D-1 per frame),
+# with the split-half noise ceiling. a test set has one frame, so E4 equals E1
+analysis:
+  groups:
+    d32: ["test_train"]
+    d14: ["test_train"]
+    d38: ["test_train"]
+    d48: ["test_train"]
+    d09: ["test_train"]
+    d19: ["test_train"]
+    d25: ["test_train"]
+    d34: ["test_train"]
+    d33: ["test_train"]
+    d03: ["test_train"]
+    d40: ["test_train"]
+    d16: ["test_train"]
+    d44: ["test_train"]
+    d11: ["test_train"]
+    d28: ["test_train"]
+    d02: ["test_train"]
+    d49: ["test_train"]
+    d21: ["test_train"]
+    d43: ["test_train"]
+    d17: ["test_train"]
+    d37: ["test_train"]
+    d22: ["test_train"]
+    d41: ["test_train"]
+    d04: ["test_train"]
+    d06: ["test_train"]
+    d47: ["test_train"]
+    d26: ["test_train"]
+    d13: ["test_train"]
+    d07: ["test_train"]
+    d31: ["test_train"]
+    d45: ["test_train"]
+    d01: ["test_train"]
+    d18: ["test_train"]
+    d42: ["test_train"]
+    d10: ["test_train"]
+    d29: ["test_train"]
+    d24: ["test_train"]
+    d46: ["test_train"]
+    d50: ["test_train"]
+    d27: ["test_train"]
+    d23: ["test_train"]
+    d15: ["test_train"]
+    d20: ["test_train"]
+    d08: ["test_train"]
+    d12: ["test_train"]
+    d05: ["test_train"]
+    d35: ["test_train"]
+    d39: ["test_train"]
+    d36: ["test_train"]
+    d30: ["test_train"]
+  # conditions train.py refuses (every pair names one option). their budget's
+  # R 1 vs R 5 contrast uses the seeds both depths have
+  untrainable: ["d29_n150_r5_s8"]
+  zero_shot_dir: "results/zero_shot"
+  out_dir: "results/analysis"
+  n_bootstrap: 1000
+  n_splits: 50           # random split-halves of each sentence's raters (ceiling)
+  seed: 0

@@ -1,0 +1,154 @@
+# English data efficiency: wide-shallow vs narrow-deep training data for a
+# 2AFC acceptability classifier trained on MegaAcceptability. Overview: README.md
+
+project:
+  name: "data_efficiency"
+  language_code: "eng"
+  description: "Training-data shape (ratings per sentence) for an acceptability classifier"
+  version: "0.2.0"
+
+paths:
+  cache_dir: "../.cache"
+  items_dir: "items"
+  results_dir: "results"
+  sentences: "items/sentences.jsonl"
+  ratings: "items/ratings.jsonl"
+  split: "items/split.json"
+  conditions: "items/conditions.jsonl"
+  # one runs directory per trainer (experiments A and B)
+  runs_dirs:
+    pair: "results/runs"
+    bt: "results/runs_bt"
+
+# MegaAcceptability v1.2 (White & Rawlins 2020)
+data:
+  source_url: "http://megaattitude.io/projects/mega-acceptability/mega-acceptability-v1.zip"
+  dataset_dir: "mega-acceptability-v1"
+  raw_file: "mega-acceptability-v1.tsv"
+  normalized_file: "mega-acceptability-v1-normalized.tsv"
+  native_only: true
+
+# verb split, shared by both experiments. verbs are sorted by their mean
+# responsenorm over stratify_frames (the training frames), cut into
+# consecutive blocks of sum(ratio) verbs, and each block is shuffled and
+# divided by ratio
+split:
+  seed: 42
+  ratio: { train: 7, dev: 1, test: 2 }
+  stratify_frames: ["NP Ved", "NP Ved NP"]
+
+# training conditions. a condition at budget N and depth R takes
+# V = N // (F * R) train-pool verbs with all F training frames and R ratings per
+# sentence. within a seed, conditions are nested: verbs come from one seeded
+# order and each sentence's raters from one seeded order, so a smaller V or R
+# is a subset of a larger one. "all" is the whole train pool at full depth
+conditions:
+  depths: [1, 5]
+  seeds: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]
+  budgets:
+    exp1: [150, 300, 600, 800, 1000, 1200, 1400, "all"]   # 1,400 = R1 over all 700 train verbs (2 frames)
+  # Likert -> 2AFC: within-rater pairs (argument_structure's
+  # build_per_annotator_pairs), built from the condition's ratings only
+  pairing:
+    scope: "all"          # all, same_verb, or same_frame
+    drop_ties: true
+    max_per_annotator: null
+
+# experiments. only Experiment 1 trains: it trains and tests
+# on the simple frames. Experiment 2 scores Experiment 1's models on the PP
+# frames (transfer), so it has no conditions of its own. frames in neither list
+# are excluded from evaluation
+experiments:
+  # simple = intransitive and transitive only
+  exp1:
+    description: "train and test on the simple frames"
+    train_frames: &simple_frames
+      - "NP Ved"
+      - "NP Ved NP"
+    test_frames: []
+  # PP frames with an NP object and no complement clause
+  exp2:
+    description: "transfer: Experiment 1's models on PP frames (P + NP, no clause)"
+    train_frames: *simple_frames
+    test_frames:
+      - "NP Ved about NP"
+      - "NP Ved NP to NP"
+
+# trainers. both train on the same conditions' pairs
+training:
+  # experiments A-1/A-2: bead's ForcedChoiceModel, trained as argument_structure
+  # trains its acceptability model. both options go into one input and a new
+  # head gives two logits (A or B). bead's Hugging Face trainer runs `epochs`
+  # epochs and stops when dev cross-entropy has not improved for
+  # `early_stopping_patience` epochs, restoring the best weights. each test set
+  # is then scored round-robin: a sentence's score is its mean probability of
+  # winning against every other sentence of its set, in both orders
+  pair:
+    learning_rate: 2.0e-5
+    batch_size: 16              # pairs per step
+    epochs: 10
+    early_stopping_patience: 2  # epochs without dev improvement
+    # fixed = no rater intercepts: bead's trainer never optimizes them, and
+    # pairs built from Likert ratings carry no rater preference for A or B
+    mixed_effects_mode: "fixed"
+    max_length: 64              # tokens of the joined pair
+    score_chunk_size: 512       # pairs per prediction batch (round-robin, train metrics)
+    device: "auto"              # auto = mps, then cuda, then cpu
+  # experiments B-1/B-2: a per-sentence Bradley-Terry scorer (bt_scorer.py).
+  # each sentence gets one score a(s); P(A preferred) = sigmoid(a(A) - a(B)).
+  # `epochs` passes over the pairs, clamped to min_steps-max_steps; dev pair
+  # accuracy is checked dev_checks times, stopping after
+  # `early_stopping_patience` checks without improvement (best weights kept).
+  # test sentences are scored directly
+  bt:
+    learning_rate: 2.0e-5
+    batch_size: 32              # pairs per step
+    epochs: 5
+    min_steps: 200
+    max_steps: 2000
+    dev_checks: 10
+    early_stopping_patience: 3  # dev checks without improvement
+    warmup_fraction: 0.06
+    weight_decay: 0.01
+    max_grad_norm: 1.0
+    max_length: 64              # tokens of one sentence
+    dev_max_pairs: 4000
+    score_batch_size: 256       # sentences per scoring batch
+    device: "auto"
+
+# models. pooling: "first" token for masked models, "last" real token for
+# autoregressive ones, which has read both options
+models:
+  bert-base-uncased: { pooling: "first" }
+  openai-community/gpt2: { pooling: "last" }
+
+# the runs to train: wide + shallow (R 1) vs narrow + deep (R 5) at
+# 150-1,400 ratings, plus the full pool at R 5; 10 seeds (3 for the full pool,
+# a reference point outside the R 1 - R 5 contrast). 150 is descriptive: an
+# epoch is ~2 steps there. conditions.jsonl keeps every cell; the grid trains
+# only these
+grid:
+  # any key of models: can be added
+  models: ["bert-base-uncased", "openai-community/gpt2"]
+  trainers: ["pair", "bt"]    # experiments A and B
+  depths: [1, 5]
+  budgets:
+    exp1: [150, 600, 800, 1000, 1200, 1400, "all"]
+  seeds: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]
+  full_pool_seeds: [0, 1, 2]
+
+# analysis (analyze.py). E1 and E4 per trainer and test set (A-1, B-1:
+# test_simple; A-2, B-2: test_pp, PP frames, held-out verbs), with the
+# split-half noise ceiling. R 1 - R 5 is estimated at each budget separately,
+# and B - A in each cell, with no multiple-comparison correction. CIs come
+# from a joint bootstrap over training seeds and test verbs, shared by every
+# source and the ceiling, so contrasts are paired
+analysis:
+  groups:
+    exp1: ["test_simple"]
+    exp2: ["test_pp"]
+  zero_shot_dir: "results/zero_shot"
+  out_dir: "results/analysis"
+  n_bootstrap: 1000
+  n_splits: 50           # random split-halves of each sentence's raters (ceiling)
+  seed: 0

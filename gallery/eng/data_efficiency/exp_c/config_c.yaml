@@ -1,0 +1,204 @@
+# English data efficiency, experiment C: wide-shallow vs narrow-deep training
+# data on 20 frames, tested on unseen frames. Same scripts as config.yaml, run
+# with --config config_c.yaml; separate items and results. Overview: README.md
+
+project:
+  name: "data_efficiency"
+  language_code: "eng"
+  description: "Training-data shape (ratings per sentence) for an acceptability classifier"
+  version: "0.2.0"
+
+paths:
+  cache_dir: "../.cache"
+  items_dir: "items"
+  results_dir: "results"
+  sentences: "items/sentences.jsonl"
+  ratings: "items/ratings.jsonl"
+  split: "items/split.json"
+  conditions: "items/conditions.jsonl"
+  runs_dirs:
+    pair: "results/runs"
+    bt: "results/runs_bt"
+
+# MegaAcceptability v1.2 (White & Rawlins 2020)
+data:
+  source_url: "http://megaattitude.io/projects/mega-acceptability/mega-acceptability-v1.zip"
+  dataset_dir: "mega-acceptability-v1"
+  raw_file: "mega-acceptability-v1.tsv"
+  normalized_file: "mega-acceptability-v1-normalized.tsv"
+  native_only: true
+
+# verb split: the same as config.yaml (same seed and stratifying frames), so
+# the test verbs match experiments A and B. verbs are sorted by their mean
+# responsenorm over stratify_frames (the training frames), cut into
+# consecutive blocks of sum(ratio) verbs, and each block is shuffled and
+# divided by ratio
+split:
+  seed: 42
+  ratio: { train: 7, dev: 1, test: 2 }
+  stratify_frames: ["NP Ved", "NP Ved NP"]
+
+# training conditions. a condition at budget N and depth R takes
+# V = N // (F * R) train-pool verbs with all F training frames and R ratings per
+# sentence. within a seed, conditions are nested: verbs come from one seeded
+# order and each sentence's raters from one seeded order, so a smaller V or R
+# is a subset of a larger one. there is no full pool here: ~70,000 ratings give
+# millions of within-rater pairs
+conditions:
+  depths: [1, 5]
+  seeds: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]
+  budgets:
+    exp1: [2000, 4000, 8000, 14000]   # 14,000 = R1 over all 700 train verbs (20 frames)
+  # Likert -> 2AFC: within-rater pairs (argument_structure's
+  # build_per_annotator_pairs), built from the condition's ratings only
+  pairing:
+    scope: "all"          # all, same_verb, or same_frame
+    drop_ties: true
+    max_per_annotator: null
+
+# experiments. exp1 trains on 20 active frames and tests on its held-out verbs
+# (C-1); exp2 and exp3 score exp1's models on unseen frames (no conditions).
+# near (C-2): active frames built from trained parts (a [+future] or
+# [-eventive] variant, or a new combination such as to NP + whether S). far
+# (C-3): the passives and the parenthetical, a family never trained on. Five
+# NP + clause and [-tense] frames with low rater agreement are in no list
+experiments:
+  exp1:
+    description: "train on 20 active frames, test on them"
+    train_frames: &train_frames
+      - "NP Ved"
+      - "NP Ved NP"
+      - "NP Ved about NP"
+      - "NP Ved NP to NP"
+      - "NP Ved that S"
+      - "NP Ved that S[-tense]"
+      - "NP Ved S"
+      - "NP Ved so"
+      - "NP Ved whether S"
+      - "NP Ved whether to VP"
+      - "NP Ved whichNP S"
+      - "NP Ved to VP[+eventive]"
+      - "NP Ved for NP to VP"
+      - "NP Ved VPing"
+      - "NP Ved to NP that S"
+      - "NP Ved NP that S"
+      - "NP Ved NP whether S"
+      - "NP Ved NP to VP[+eventive]"
+      - "NP Ved NP VP"
+      - "NP Ved NP VPing"
+    test_frames: []
+    seen_group: "test_train"
+  exp2:
+    description: "transfer: unseen active frames built from trained parts"
+    train_frames: *train_frames
+    test_frames:
+      - "NP Ved that S[+future]"
+      - "NP Ved whether S[+future]"
+      - "NP Ved about whether S"
+      - "NP Ved whichNP to VP"
+      - "NP Ved to VP[-eventive]"
+      - "NP Ved to NP whether S"
+      - "NP Ved to NP that S[+future]"
+      - "NP Ved to NP whether S[+future]"
+      - "NP Ved NP to VP[-eventive]"
+    seen_group: "test_train"
+    test_group: "test_near"
+  exp3:
+    description: "transfer: passives and the parenthetical (unseen family)"
+    train_frames: *train_frames
+    test_frames:
+      - "NP was Ved"
+      - "NP was Ved about NP"
+      - "NP was Ved about whether S"
+      - "NP was Ved that S"
+      - "NP was Ved that S[+future]"
+      - "NP was Ved that S[-tense]"
+      - "NP was Ved S"
+      - "NP was Ved whether S"
+      - "NP was Ved whether S[+future]"
+      - "NP was Ved whether to VP"
+      - "NP was Ved whichNP S"
+      - "NP was Ved whichNP to VP"
+      - "NP was Ved to VP[+eventive]"
+      - "NP was Ved to VP[-eventive]"
+      - "NP was Ved so"
+      - "S, I V"
+    seen_group: "test_train"
+    test_group: "test_far"
+
+# trainers. both train on the same conditions' pairs
+training:
+  # experiments A-1/A-2: bead's ForcedChoiceModel, trained as argument_structure
+  # trains its acceptability model. both options go into one input and a new
+  # head gives two logits (A or B). bead's Hugging Face trainer runs `epochs`
+  # epochs and stops when dev cross-entropy has not improved for
+  # `early_stopping_patience` epochs, restoring the best weights. each test set
+  # is then scored round-robin: a sentence's score is its mean probability of
+  # winning against every other sentence of its set, in both orders
+  pair:
+    learning_rate: 2.0e-5
+    batch_size: 16              # pairs per step
+    epochs: 10
+    early_stopping_patience: 2  # epochs without dev improvement
+    # fixed = no rater intercepts: bead's trainer never optimizes them, and
+    # pairs built from Likert ratings carry no rater preference for A or B
+    mixed_effects_mode: "fixed"
+    max_length: 64              # tokens of the joined pair
+    score_chunk_size: 512       # pairs per prediction batch (round-robin, train metrics)
+    device: "auto"              # auto = mps, then cuda, then cpu
+  # experiments B-1/B-2: a per-sentence Bradley-Terry scorer (bt_scorer.py).
+  # each sentence gets one score a(s); P(A preferred) = sigmoid(a(A) - a(B)).
+  # `epochs` passes over the pairs, clamped to min_steps-max_steps; dev pair
+  # accuracy is checked dev_checks times, stopping after
+  # `early_stopping_patience` checks without improvement (best weights kept).
+  # test sentences are scored directly
+  bt:
+    learning_rate: 2.0e-5
+    batch_size: 32              # pairs per step
+    epochs: 5
+    min_steps: 200
+    max_steps: 2000
+    dev_checks: 10
+    early_stopping_patience: 3  # dev checks without improvement
+    warmup_fraction: 0.06
+    weight_decay: 0.01
+    max_grad_norm: 1.0
+    max_length: 64              # tokens of one sentence
+    dev_max_pairs: 4000
+    score_batch_size: 256       # sentences per scoring batch
+    device: "auto"
+
+# models. pooling: "first" token for masked models, "last" real token for
+# autoregressive ones, which has read both options
+models:
+  bert-base-uncased: { pooling: "first" }
+  openai-community/gpt2: { pooling: "last" }
+
+# the runs to train: R 1 vs R 5 at 2,000-14,000 ratings, 10 seeds, experiment B's
+# scorer and BERT only
+grid:
+  models: ["bert-base-uncased"]
+  trainers: ["bt"]
+  depths: [1, 5]
+  budgets:
+    exp1: [2000, 4000, 8000, 14000]
+  seeds: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]
+  full_pool_seeds: []
+
+# analysis (analyze.py): E1 and E4 on C-1 (test_train), C-2 (test_near) and
+# C-3 (test_far), held-out verbs, with the split-half noise ceiling
+analysis:
+  groups:
+    exp1: ["test_train"]
+    exp2: ["test_near"]
+    exp3: ["test_far"]
+  zero_shot_dir: "results/zero_shot"
+  out_dir: "results/analysis"
+  n_bootstrap: 1000
+  n_splits: 50           # random split-halves of each sentence's raters (ceiling)
+  seed: 0
+
+# figures (figures.py): experiment B's scorer here is experiment C
+figures:
+  out_dir: "results/figures"
+  family_names: { B: "C" }

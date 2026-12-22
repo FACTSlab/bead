@@ -1,0 +1,69 @@
+# F-1b frame families: the first layer of the MegaAttitude frame tree (White &
+# Rawlins 2016, Figure 4; White & Rawlins 2020, Figure 3). Under "Someone" the
+# tree branches by what follows the verb, and "Something happened, I VERB" is
+# its own branch, so the 50 frames fall into five families (numbered in this
+# order). Two placements are not drawn in the figure: the bare-S frames
+# (NP Ved S, NP was Ved S) go with the other clauses after (was) VERBed, and
+# the passives of the "VERBed" branch's complements (about NP, about whether S,
+# whether to VP, whichNP to VP) go with their active counterparts.
+families:
+  - name: "(was) VERBed / VERBed someone + clause or VP"
+    frames:
+      - "NP Ved NP VPing"
+      - "NP Ved NP that S"
+      - "NP Ved NP that S[+future]"
+      - "NP Ved NP that S[-tense]"
+      - "NP Ved NP to VP[+eventive]"
+      - "NP Ved NP to VP[-eventive]"
+      - "NP Ved NP whether S"
+      - "NP Ved NP whether S[+future]"
+      - "NP Ved NP whichNP S"
+      - "NP Ved S"
+      - "NP Ved VPing"
+      - "NP Ved that S"
+      - "NP Ved that S[+future]"
+      - "NP Ved that S[-tense]"
+      - "NP Ved to VP[+eventive]"
+      - "NP Ved to VP[-eventive]"
+      - "NP Ved whether S"
+      - "NP Ved whether S[+future]"
+      - "NP Ved whichNP S"
+      - "NP was Ved S"
+      - "NP was Ved that S"
+      - "NP was Ved that S[+future]"
+      - "NP was Ved that S[-tense]"
+      - "NP was Ved to VP[+eventive]"
+      - "NP was Ved to VP[-eventive]"
+      - "NP was Ved whether S"
+      - "NP was Ved whether S[+future]"
+      - "NP was Ved whichNP S"
+  - name: "VERBed to someone + clause"
+    frames:
+      - "NP Ved to NP that S"
+      - "NP Ved to NP that S[+future]"
+      - "NP Ved to NP that S[-tense]"
+      - "NP Ved to NP whether S"
+      - "NP Ved to NP whether S[+future]"
+  - name: "(was) VERBed + nothing or so"
+    frames:
+      - "NP Ved"
+      - "NP Ved so"
+      - "NP was Ved"
+      - "NP was Ved so"
+  - name: "VERBed + NP, PP or infinitive"
+    frames:
+      - "NP Ved NP"
+      - "NP Ved NP VP"
+      - "NP Ved NP to NP"
+      - "NP Ved about NP"
+      - "NP Ved about whether S"
+      - "NP Ved for NP to VP"
+      - "NP Ved whether to VP"
+      - "NP Ved whichNP to VP"
+      - "NP was Ved about NP"
+      - "NP was Ved about whether S"
+      - "NP was Ved whether to VP"
+      - "NP was Ved whichNP to VP"
+  - name: "Something happened, I VERB"
+    frames:
+      - "S, I V"

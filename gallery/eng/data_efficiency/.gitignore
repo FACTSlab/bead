@@ -1,0 +1,20 @@
+# planning notes are local-only
+PLAN.md
+
+# downloaded datasets, model outputs, run artifacts (at any depth, e.g.
+# exp_e/items/, exp_f/results/, exp_f/logs/)
+.cache/
+data/
+checkpoints/
+results/
+logs/
+items/
+
+# method-selection history (lr sweep, pilots, framing A/B grids)
+archive/
+
+# local dataset notes
+MEGAACCEPTABILITY.md
+
+# local-only notebooks
+*.ipynb

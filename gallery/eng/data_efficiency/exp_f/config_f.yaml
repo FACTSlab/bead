@@ -1,0 +1,112 @@
+# Experiment F: does a training sample that covers every family generalize
+# better than an equally large random sample? Families come from the ratings
+# (a: PCA) or from linguistic classes (b), for frames (F-1) and verbs (F-2).
+# Every sub-experiment uses experiment E-2's verb split (200 test / 50 dev /
+# 750 training verbs) and experiment E-1's trainer.
+#
+# F-1a: frame families = k-means on the first PCA loadings of the frames, fit
+# on the training verbs only. Family arm: one random frame from each family x
+# the training verbs. Random arm: the same number of frames drawn from all
+# frames. Both arms are capped at the same number of training ratings and
+# tested on the frames they did not train on, with the test verbs.
+# F-1b: the same with frame families from linguistic classes (f1b_families.yaml).
+# Overview: ../README.md
+
+project:
+  name: "data_efficiency"
+  language_code: "eng"
+  description: "Family-covering vs random training samples for a per-sentence acceptability scorer"
+  version: "0.5.0"
+
+paths:                                    # relative to this folder
+  sentences: "../exp_e/e1/items/sentences.jsonl"   # written by experiment E-1's folds.py
+  ratings: "../exp_e/e1/items/ratings.jsonl"
+  split: "../exp_e/e2/items/split.json"           # experiment E-2's verb split
+  zero_shot_dir: "../exp_e/e1/results/zero_shot"
+  design_f1: "items/design_f1.json"         # written by design_f.py (F-1a + F-1b)
+  f1b_families: "f1b_families.yaml"         # F-1b's frame families (hand-written)
+  design_f2: "items/design_f2.json"         # written by design_f2.py
+  runs_dir: "results/runs"                  # one directory per run id
+  smoke_dir: "results/smoke"                # --pairs runs (quick checks)
+  analysis_dir: "results/analysis"
+  e2_frames: "../exp_e/e2/results/analysis/frames.csv"   # E-2 per-frame reference (optional)
+  e2_runs_dir: "../exp_e/e2/results/runs"   # E-2 control runs, F-2 reference (optional)
+
+# F-1a frame families: verbs x frames responsenorm over the training verbs,
+# frames centered, PCA by SVD; k-means on the frames' loadings on the first
+# n_components components
+frame_families:
+  n_components: 5
+  k: 6
+  n_init: 50
+  seed: 0
+
+# F-1a draws: each draw gives one family-arm run and one random-arm run
+f1a:
+  n_draws: 10
+  seed: 0
+
+# F-1b: frame families from the first layer of the frame tree in
+# f1b_families.yaml; draws as F-1a (one frame per family vs as many random
+# frames), with their own random arm and cap (F-1b trains 5 frames, F-1a 6)
+f1b:
+  n_draws: 10
+  seed: 2
+
+# F-2a verb families: training verbs x frames responsenorm, frames centered,
+# PCA by SVD; k-means on the verbs' scores on the first n_components
+# components, with as many families as F-2b has VerbNet groups (one verb per
+# family = the same number of verbs in both)
+verb_families:
+  n_components: 5
+  n_init: 20
+  seed: 0
+
+# F-2 draws: each gives one family-arm and one random-arm run. F-2b families =
+# VerbNet numeric groups (glazing, subclasses included), any membership
+f2a:
+  n_draws: 10
+  seed: 0
+f2b:
+  n_draws: 10
+  seed: 1
+
+# F-2 runs use pair and init seeds offset by this (F-1: 0, tasks 0-39)
+design_f2_seed_offset: 100
+
+# as experiment E-2: the run's ratings are capped (surplus dropped equally over
+# its frames), then every kept rating anchors one pair with a uniform non-tied
+# partner of the same rater. Dev pairs: the distinct within-rater non-tied
+# pairs of the dev verbs x the run's training frames, at most max_dev_pairs
+# (a random subset when the pool is larger: F-2 trains all 50 frames; F-1a's
+# 6-frame pools have 2,000-2,600, so F-1a uses them all); the subset is drawn
+# with seed + offset + 1000, the same for every run of a design. Run t uses
+# pair seed seed + offset + t
+pairs:
+  weighting: "rating"   # only for --pairs quick checks
+  max_dev_pairs: 5000
+  seed: 0
+
+# experiment E-1's trainer, unchanged; run t uses init seed seed + offset + t
+training:
+  model: "bert-base-uncased"
+  encoder_mode: "dual_encoder"
+  scoring_mode: "independent"
+  mixed_effects_mode: "fixed"
+  learning_rate: 2.0e-5
+  batch_size: 32
+  epochs: 3
+  early_stopping_patience: 1
+  max_length: 64
+  seed: 0
+  device: "auto"
+
+scoring:
+  reference_sentence: "Someone knew that something happened."
+
+# analysis (analyze_f1.py, analyze_f2.py): CIs resample test verbs and,
+# separately per sub-experiment and arm, its runs
+analysis:
+  n_bootstrap: 1000
+  n_splits: 50
+  seed: 0
