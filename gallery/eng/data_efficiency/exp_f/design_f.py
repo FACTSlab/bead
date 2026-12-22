@@ -18,7 +18,7 @@ smallest training count over its own runs (recorded per run). F-1a's runs come
 first (tasks 0-19) and are those of the original F-1a design. Writes
 ``items/design_f1.json`` (with the split it was built from, which training
 checks); an existing design is kept unless ``--force`` is given. Prints the
-``sbatch --array`` range that covers its runs.
+range of its run numbers.
 """
 
 from __future__ import annotations
@@ -264,7 +264,7 @@ def main(args: argparse.Namespace) -> None:
     }
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(json.dumps(record, indent=2) + "\n")
-    print_success(f"Wrote {paths['design_f1']}; cluster: --array=0-{len(runs) - 1}%2")
+    print_success(f"Wrote {paths['design_f1']}; runs 0-{len(runs) - 1}")
 
 
 if __name__ == "__main__":

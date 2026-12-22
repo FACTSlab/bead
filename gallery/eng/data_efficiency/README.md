@@ -2,6 +2,8 @@
 
 Fine-tunes base-size language models as 2AFC acceptability scorers on MegaAcceptability (White & Rawlins 2020): 1,000 clause-embedding verbs × 50 syntactic frames, each sentence rated by 5 people on a 1–7 scale. Likert ratings become forced-choice pairs within each rater: two sentences the same person rated differently, the higher-rated one winning. Models are scored on held-out verbs by Spearman's rank correlation ρ between their scores and the normalized ratings, against the model's zero-shot score.
 
+**Scope.** All 1,000 verbs were chosen because they can embed a clause, and 41 of the 50 frames contain a clause or a verb phrase. Common verbs that do not embed clauses (*give*, *put*, *eat*, *break*) are absent. "Unseen verbs" below therefore means unseen clause-embedding verbs, and a random sample of verbs is a random sample of that population. The comparisons between training sets hold within it; whether they hold for the verb lexicon as a whole, or for frames such as locatives and resultatives, is untested.
+
 **Measures.** ρ compares only the order of the sentences, from −1 (reversed) through 0 to +1 (same order as the ratings). It is taken in three ways:
 
 | Measure | Spearman over | Used in | Name in code and CSV columns |
@@ -27,13 +29,13 @@ Each experiment has its own folder:
 
 ## Summary
 
-- **A trained scorer generalizes to unseen verbs (E-1).** With all the data, BERT reaches pooled ρ 0.765 on held-out verbs, +0.24 over zero-shot (0.522).
-- **One unseen frame costs little when the other 49 are trained (E-2).** Within-frame ρ on the unseen frame is 0.648 against 0.668 when it is trained (−0.021 [−0.033, 0.000]), 93% of the gain over zero-shot. The cost is concentrated in 5 frames; four of them correlate at most 0.45–0.56 with any trained frame (Spearman between cost and highest correlation, 0.53).
+- **A trained scorer generalizes to unseen clause-embedding verbs (E-1).** With all the data, BERT reaches pooled ρ 0.765 on held-out verbs, +0.24 over zero-shot (0.522).
+- **One unseen frame costs little when the other 49 are trained (E-2).** Within-frame ρ on the unseen frame is 0.648 against 0.668 when it is trained (−0.021 [−0.033, 0.000]), 93% of the gain over zero-shot. The size of this average is uncertain, because every frame is compared with the same 3 control runs. The cost is larger for frames unlike any trained frame (Spearman between cost and highest correlation, 0.53) and clearest for `NP Ved so` and `NP Ved VPing`.
 - **Frames transfer by similarity (C, E-2).** Unseen frames close to the trained ones score almost as well as trained frames; far ones, the passives and `S, I V`, stay at zero-shot when only active frames are trained.
 - **Which frames are trained matters when few are (F-1).** With 5–6 training frames, one frame from each family found from the ratings beats 6 random frames by +0.05 within-frame ρ (F-1a). Families from the frame tree give +0.02 with an interval that includes 0 (F-1b), because a random sample already covers the two large families.
-- **Which verbs are trained does not (F-2).** One verb from each of 87 families, from the ratings or from VerbNet, scores the same as 87 random verbs (within ±0.005). 87 random verbs on all 50 frames already reach 0.71–0.72, 95% of the full model's 0.751 with 12% of its ratings.
+- **Among clause-embedding verbs, which ones are trained does not (F-2).** One verb from each of 87 families, from the ratings or from VerbNet, scores the same as 87 random verbs (within ±0.005). 87 random verbs on all 50 frames already reach 0.71–0.72, 95% of the full model's 0.751 with 12% of its ratings. This does not show that verb choice is unimportant in a broader sample of verbs.
 - **Wide or deep makes little difference (A–D).** At a fixed number of ratings, rating many sentences once and rating few sentences five times give the same accuracy on frames like the training data. Wide is ahead by +0.05 to +0.07 on unlike frames with the per-sentence scorer, and the number of ratings matters more than their shape.
-- **A per-sentence scorer beats a pair-input classifier (A + B).** Scoring each sentence alone gives higher E1 at every budget below the full pool and is the only one of the two that transfers to unseen frames.
+- **A per-sentence scorer beats a pair-input classifier (A + B).** Scoring each sentence alone gives higher E1 at every budget below the full pool and is the only one of the two that transfers to unseen frames. This comparison is confounded: bead joins the two sentences differently when training and when predicting with the pair input ([FACTSlab/bead#19](https://github.com/FACTSlab/bead/issues/19)), which may lower A's scores.
 
 ## A + B: wide vs deep training data on two simple frames (`exp_ab/`)
 
@@ -41,7 +43,7 @@ At a fixed number of ratings, is it better to rate many sentences once (R1) or f
 
 - **R1 − R5 on the training frames is null** in both A and B: every B estimate is within ±0.035, every interval includes 0.
 - **On the PP frames R1 transfers better with the per-sentence scorer.** B-2 BERT R1 − R5 is +0.05 to +0.07 from 600 to 1,200 ratings across 20 data seeds, all intervals above 0. The pair input shows no consistent difference.
-- **The per-sentence scorer beats the pair input** for BERT at every budget below the full pool (+0.06 to +0.24 E1), and only it transfers: BERT B beats zero-shot on the PP frames (full pool 0.54 vs 0.40), A only matches it. For `gpt2` the difference is small and mixed, and `gpt2` stays at or below zero-shot on the PP frames.
+- **The per-sentence scorer beats the pair input** for BERT at every budget below the full pool (+0.06 to +0.24 E1), and only it transfers: BERT B beats zero-shot on the PP frames (full pool 0.54 vs 0.40), A only matches it. For `gpt2` the difference is small and mixed, and `gpt2` stays at or below zero-shot on the PP frames. Part of B's advantage may come from a bug on A's side: bead joins the two sentences differently when training and when predicting with the pair input ([FACTSlab/bead#19](https://github.com/FACTSlab/bead/issues/19)). A would have to be rerun with a consistent join to measure the difference between the model types.
 - With the full pool, BERT reaches E1 0.69 on the training frames with either model type (`gpt2` 0.68 / 0.65).
 
 ## C: wide vs deep with 20 training frames, tested on unseen frames (`exp_c/`)
@@ -76,8 +78,8 @@ Each fold trains on about 211,000 pairs. In every fold, dev cross-entropy is low
 | Trained − zero-shot | +0.243 [0.232, 0.254] | +0.265 [0.247, 0.280] |
 | Frame mean of the training verbs | 0.431 | — |
 
-- **Accuracy.** The models beat the frame-mean baseline by 0.33, so they predict which verbs fit which frames, not only how acceptable each frame is on average.
-- **Stability.** Accuracy varies across folds about as much as it does across three trainings on the same fold, so which verbs are held out matters little beyond training noise.
+- **Accuracy.** The models beat the frame-mean baseline by 0.33, so they predict which verbs fit which frames, not only how acceptable each frame is on average. The held-out verbs are clause-embedding verbs like the training verbs, so transfer to other verbs is untested.
+- **Stability.** Accuracy varies little across folds: SD 0.011 for pooled ρ and 0.018 for within-frame ρ. How much of this is training noise is unclear, because only one fold was retrained, for three models in all. For pooled ρ the retrainings vary by a similar amount (SD 0.008); for within-frame ρ they vary much less (0.004; F test against the folds, p = 0.054), so which verbs are held out may matter there.
 - **Frames.** Held-out within-frame ρ runs from 0.43 (`NP Ved NP whichNP S`) to 0.79 (`NP Ved that S`). Training beats zero-shot in every frame, by +0.11 to +0.51.
 - **Agreement among the 10 models.** On all 50,000 sentences, the 45 model pairs correlate at 0.899 on average (0.882–0.909). On fold *k*'s verbs, model *k*, which never saw them, correlates at 0.853 with each model that trained on them; those models correlate at 0.915 with each other. Not seeing a verb therefore costs −0.063 [−0.069, −0.056] in agreement. A model's own 50 dev verbs are left out of its side of these comparisons, because it did not train on them either. The three fold-0 models agree at 0.924, only slightly above models trained on different folds, so most disagreement between models comes from training noise.
 - **Where the models disagree.** The per-sentence spread of the 10 standardized scores is larger for sentences people rate as acceptable (Spearman +0.30) and smaller for sentences on which people disagree (−0.24). It is only weakly related to held-out error (+0.16).
@@ -101,8 +103,8 @@ Means over the 50 held-out frames, on the 200 test verbs, with 95% CIs over test
 | Verb-mean baseline | 0.375 |
 | Share of the gain over zero-shot kept when the frame is unseen | 0.93 [0.88, 1.00] |
 
-- **A missing frame costs little on average**, about 2 points of within-frame ρ when the other 49 frames are trained.
-- **The cost is concentrated in frames without a close neighbour.** The cost interval is below 0 for 5 of 50 frames (`NP Ved so` −0.18, `NP Ved VPing` −0.13, `NP Ved NP VPing` −0.10, `NP Ved for NP to VP` −0.08, `NP was Ved` −0.05) and above 0 for none. A frame's similarity to the trained frames is its highest Pearson correlation with any of the other 49 frames over the training verbs' ratings. The first four of these frames reach only 0.45–0.56; `NP was Ved` reaches 0.69 (with `NP was Ved about NP`), near the median of the 50 frames. Across frames, the cost and a frame's highest correlation with a training frame have a Spearman correlation of 0.53.
+- **A missing frame costs little on average**, about 2 points of within-frame ρ when the other 49 frames are trained. Most of those frames are clausal, so this is mainly transfer between clausal frames. The exact size is uncertain: all 50 frames are compared with the same control, which has only 3 seeds. Taken one seed at a time, the mean cost is −0.015, −0.031 and −0.012. Seeds add more uncertainty to the mean (SE about 0.0065) than test verbs do (0.0042), and resampling only 3 seeds understates their part, so the interval above is probably too narrow.
+- **The cost is concentrated in frames without a close neighbour.** Taken one at a time, without correcting for 50 comparisons, the cost interval is below 0 for 5 of 50 frames (`NP Ved so` −0.18, `NP Ved VPing` −0.13, `NP Ved NP VPing` −0.10, `NP Ved for NP to VP` −0.08, `NP was Ved` −0.05) and above 0 for none. In an approximate normal test with Benjamini–Hochberg correction over the 50 frames, only `NP Ved so` and `NP Ved VPing` stay below 0.05; the other three are suggestive. A frame's similarity to the trained frames is its highest Pearson correlation with any of the other 49 frames over the training verbs' ratings. The first four of these frames reach only 0.45–0.56; `NP was Ved` reaches 0.69 (with `NP was Ved about NP`), near the median of the 50 frames. Across frames, the cost and a frame's highest correlation with a training frame have a Spearman correlation of 0.53.
 - **Agreement.** On a frame's test sentences, models that saw the frame agree at 0.961 with each other, and the model that did not see it agrees at 0.932 with them (−0.029 [−0.033, −0.025]). Its seeds agree with each other as much as the control's do (0.898 vs 0.900), so an unseen frame shifts the predictions slightly without making them less stable.
 
 ## F: family-covering vs random training samples (`exp_f/`)
@@ -136,7 +138,7 @@ The figure does not draw two sets of frames, so they are placed by their complem
 | Zero-shot BERT | 0.391 |
 | E-2 frame unseen / control (49–50 frames, 183k ratings) | 0.648 / 0.668 |
 
-- **Covering every frame family helps.** The family arm beats the random arm by about 5 points. The difference is positive in all 50 frames and its interval is above 0 in 9. With 6 frames and 22k ratings, the family arm keeps about 78% of E-2's gain over zero-shot, against 59% for the random arm.
+- **Covering every frame family helps.** The families reflect how clause-embedding verbs use these frames; other verbs could group the frames differently. The family arm beats the random arm by about 5 points. The difference is positive in all 50 frames and its interval is above 0 in 9. With 6 frames and 22k ratings, the family arm keeps about 78% of E-2's gain over zero-shot, against 59% for the random arm.
 - **The family arm is also more stable.** Its runs vary little (SD 0.010, 0.582–0.613), while random runs vary a lot (SD 0.058, 0.412–0.601). The worst random draws covered only 2–3 of the 6 families.
 - **Family membership drives the effect.** Within the random arm, a frame whose family was trained scores 0.12 higher than the same frame when its family was not. This difference is positive on average in every family and weakest in the mixed NP-object + passive family (+0.04, with 6 of its 13 frames at or below 0). Family − random is also positive in all 6 families, with intervals above 0 in the three smallest (7, 6 and 4 frames).
 - In 19 of 20 runs the best epoch is the first.
@@ -177,7 +179,7 @@ The figure does not draw two sets of frames, so they are placed by their complem
 
 References on the same test verbs (pooled): zero-shot 0.525, E-2's control (750 verbs, 183k ratings) 0.751.
 
-- **Covering every verb family does not help.** In both F-2a and F-2b, family − random is within ±0.005 and every interval includes 0. A random sample misses about a third of the PCA families, and covering them all still gains nothing.
+- **Covering every verb family does not help within this population.** Every arm, the random ones included, draws only clause-embedding verbs, so F-2 compares samples of similar verbs and never tests leaving a kind of verb out. The same limit applies to within-verb ρ, which ranks mostly clausal frames within verbs that can embed clauses. In both F-2a and F-2b, family − random is within ±0.005 and every interval includes 0. A random sample misses about a third of the PCA families, and covering them all still gains nothing.
 - **Whether a test verb's family was trained hardly matters.** In the random arm, covered test verbs score at most 0.015 higher than uncovered ones, and neither interval excludes 0. F-2b's contrast is weak: a random sample already covers 95% of test verbs, so only 36 verbs have both cases.
 - **Verbs and frames differ.** Covering every PCA frame family gives +0.05 on unseen frames (F-1a), but covering every verb family gives nothing on unseen verbs. With all 50 frames trained, 87 random verbs already reach 0.71–0.72, 95% of the control's 0.751 with 12% of its ratings.
 - In 34 of 40 runs the best epoch is the first.
@@ -190,15 +192,13 @@ data_efficiency/
                 pipeline_ad/ (A–D's conditions, trainer, grid, analysis, figures, and their tests)
   exp_ab/       config.yaml                     results/
   exp_c/        config_c.yaml                   results/
-  exp_d/        config_d.yaml, select_frames.py, run_d.sh   results/, logs/
-  exp_e/e1/     config_e1.yaml, folds.py, train_cv.py, analyze_cv.py, figures_e1.py, run_e1.sh   items/, results/, logs/
-  exp_e/e2/     config_e2.yaml, split_e2.py, train_e2.py, analyze_e2.py, figures_e2.py, run_e2.sh   items/, results/, logs/
-  exp_f/        config_f.yaml, f1b_families.yaml, design_f.py, design_f2.py, train_f.py, analyze_f1.py, analyze_f2.py, figures_f.py, run_f.sh   items/, results/, logs/
+  exp_d/        config_d.yaml, select_frames.py   results/, logs/
+  exp_e/e1/     config_e1.yaml, folds.py, train_cv.py, analyze_cv.py, figures_e1.py   items/, results/, logs/
+  exp_e/e2/     config_e2.yaml, split_e2.py, train_e2.py, analyze_e2.py, figures_e2.py   items/, results/, logs/
+  exp_f/        config_f.yaml, f1b_families.yaml, design_f.py, design_f2.py, train_f.py, analyze_f1.py, analyze_f2.py, figures_f.py   items/, results/, logs/
   tests/        tests of E-1, E-2, F and shared/
-  setup.sh      cluster environment and items
   check.sh      lint and tests
   check_results.py, reference_tables/   E-2's and F's analysis tables, to detect changed results
-  logs/         setup.sh's cluster logs
 ```
 
 Each experiment's config holds every parameter, with paths relative to its own folder; `items/`, `results/` and `logs/` are generated and not tracked. Scripts run as modules from this directory, so `shared/` imports resolve:
@@ -236,18 +236,6 @@ uv run pytest shared/pipeline_ad/tests --no-cov
 
 A–D's code in `shared/pipeline_ad/` is kept as it was run, except that every script takes `--config` and resolves the config's paths from the config's folder, so each experiment's items and results sit in its own folder. Its items are not kept and are regenerated by the first two commands; the analysis then reproduces the stored tables from the stored runs. The pair-input adapter of experiment A was written for an earlier bead and does not train on bead 0.13.0 (one of its tests fails for that reason). A trains through a local adapter of bead's `ForcedChoiceModel` (last-token pooling for `gpt2`), and B–D through the local per-sentence scorer `bt_scorer.py`; E-1, E-2 and F use bead's own independent scoring.
 
-**Cluster.** Copy this directory with its empty `logs/`, `exp_e/e1/logs/`, `exp_e/e2/logs/` and `exp_f/logs/` folders (`exp_d/logs/` for `exp_d/run_d.sh`), and submit from this directory (log paths are relative to it):
+**Many runs.** Each training command trains one run, so a sweep can be split over machines or cluster jobs. A run whose directory already has `metrics.json` is skipped. An F run stops with an error instead if it was trained on a different design (other training frames, training verbs or rating cap); `--force` retrains it.
 
-```bash
-sbatch setup.sh                             # environment, BERT download, E-1's, E-2's and F's items
-sbatch exp_f/run_f.sh                       # F-1: 40 runs (F-1a 0-19, F-1b 20-39), two GPUs at a time
-sbatch --array=20-39%2 exp_f/run_f.sh       # F-1b only, when F-1a's runs are finished
-sbatch --export=ALL,SUB=f2 exp_f/run_f.sh   # F-2: 40 runs
-sbatch --array=0-11%2 exp_e/e1/run_e1.sh    # E-1: 10 folds + 2 fold-0 replicates
-sbatch --array=0 exp_e/e2/run_e2.sh         # E-2: one task first
-sbatch --array=1-152%2 exp_e/e2/run_e2.sh   # the other 152, two GPUs at a time (~15 h)
-```
-
-A task whose run directory already has `metrics.json` is skipped. An F task stops with an error instead if that run was trained on a different design (other training frames, training verbs or rating cap); `--force` retrains it.
-
-E-2's task *t* trains seed *t* // 51 of configuration *t* mod 51, where 0–49 hold out that frame and 50 is the control.
+E-2 has 153 runs: seeds 0–2 (`--rep`) of the 50 frame models and of the control.

@@ -85,7 +85,7 @@ pilot:
 
 # reproducibility: fold `fold` is retrained `reps` more times (train_cv.py
 # --rep r: pair seed + 100 r, init seed + r; same dev pairs), so 3 models trained
-# on the same verbs score the same held-out verbs. run_e.sh array tasks 10, 11
+# on the same verbs score the same held-out verbs.
 replicates:
   fold: 0
   reps: [1, 2]

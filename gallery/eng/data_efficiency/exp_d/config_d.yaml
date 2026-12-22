@@ -208,8 +208,8 @@ models:
 
 # the runs to train: R 1 vs R 5 at 150-700 ratings plus the full pool at R 5,
 # 10 seeds (3 for the full pool), the per-sentence scorer (bt). all 50 frames,
-# listed in select_frames.py's order (items/frame_order.json); on the cluster
-# run_d.sh runs one frame per array task in that order
+# listed in select_frames.py's order (items/frame_order.json); a sweep
+# can run one frame per job in that order
 grid:
   models: ["bert-base-uncased", "openai-community/gpt2"]
   trainers: ["bt"]

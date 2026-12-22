@@ -18,3 +18,8 @@ MEGAACCEPTABILITY.md
 
 # local-only notebooks
 *.ipynb
+
+# cluster job scripts
+setup.sh
+run_[a-z].sh
+run_e[12].sh

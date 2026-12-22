@@ -22,7 +22,7 @@ every run trains on its verbs x all frames.
 
 Every run is capped at the smallest training count over all F-2 runs. Writes
 ``items/design_f2.json``; an existing design is kept unless ``--force`` is
-given. Prints the ``sbatch --array`` range that covers its runs.
+given. Prints the range of its run numbers.
 """
 
 from __future__ import annotations
@@ -316,8 +316,7 @@ def main(args: argparse.Namespace) -> None:
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(json.dumps(record, indent=2) + "\n")
     print_success(
-        f"Wrote {paths['design_f2']}; cluster: "
-        f"sbatch --export=ALL,SUB=f2 --array=0-{len(runs) - 1}%2 exp_f/run_f.sh"
+        f"Wrote {paths['design_f2']}; runs 0-{len(runs) - 1} (train_f.py --sub f2)"
     )
 
 
