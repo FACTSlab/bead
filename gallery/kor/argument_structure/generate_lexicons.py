@@ -23,6 +23,9 @@ import requests
 from bead.resources.lexical_item import LexicalItem
 from bead.resources.lexicon import Lexicon
 
+# unimorph/kor commit the verb lexicon is built from.
+UNIMORPH_KOR_REVISION = "35bbecb10a3045e24b783a6efd2202e844a1ba3d"
+
 
 def inst_final_consonant(word: str, final_consonant: str) -> str:
     """Return the final-consonant value that selects the 으로/로 allomorph.
@@ -60,14 +63,17 @@ def main(verb_limit: int | None = None, save_csv: bool = True) -> None:
     print("GENERATING VERBS LEXICON FROM UNIMORPH KOR DATA")
     print("=" * 80)
 
-    url = "https://raw.githubusercontent.com/unimorph/kor/master/kor"
-    unimorph_kor = requests.get(url)
+    # Pinned to a commit so the verb inventory can't change between runs.
+    url = f"https://raw.githubusercontent.com/unimorph/kor/{UNIMORPH_KOR_REVISION}/kor"
+    unimorph_kor = requests.get(url, timeout=60)
+    unimorph_kor.raise_for_status()
     data = unimorph_kor.text
     lexicon = Lexicon(name="verbs")
     verbs: list[LexicalItem] = []
 
     chinese_char_regex = re.compile(r'[\u4e00-\u9fff]')
-    romanization_regex = re.compile(r'[a-zA-Z\-]')
+    # UniMorph appends a romanization to some forms (덜컹였다'yeotda).
+    romanization_regex = re.compile(r"[a-zA-Z\-']")
 
     if verb_limit is not None:
         print(f"[TEST MODE] Limiting to first {verb_limit} verbs")
@@ -153,14 +159,6 @@ def main(verb_limit: int | None = None, save_csv: bool = True) -> None:
                     )
                     verbs.append(verb)
 
-                elif '\'' in form:
-                    verb = LexicalItem(
-                        lemma=base, form=form.split('\'')[0] + " 있다",
-                        language_code="kor", features=_ptcp_feats,
-                        source="UniMorph",
-                    )
-                    verbs.append(verb)
-
                 elif form.endswith("면"):
                     verb = LexicalItem(
                         lemma=base, form=form[:-1] + "고",
@@ -170,6 +168,10 @@ def main(verb_limit: int | None = None, save_csv: bool = True) -> None:
                     verbs.append(verb)
                     
 
+    if not verbs:
+        raise SystemExit(
+            f"No verb forms parsed from {url}; lexicons/verbs.jsonl left unchanged"
+        )
     lexicon = lexicon.with_items(verbs)
 
     print(f"Total base verbs found: {len(base_verb)}")

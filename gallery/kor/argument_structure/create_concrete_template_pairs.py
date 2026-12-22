@@ -189,6 +189,12 @@ def concrete_template_meta(
     return meta
 
 
+def subject(ct: dict) -> str | None:
+    """Return the subject noun lemma of a concrete template, if any."""
+    filler = ct["slot_fillers"].get("noun_subj")
+    return filler["lemma"] if filler else None
+
+
 def build_pairs(
     concrete_templates: list[dict],
     templates: dict[str, Template],
@@ -209,10 +215,6 @@ def build_pairs(
     for ct in concrete_templates:
         by_aspect[ct["aspect"]].append(ct)
     partner_queues: dict[str, list[dict]] = {a: [] for a in by_aspect}
-
-    def subject(ct: dict) -> str | None:
-        filler = ct["slot_fillers"].get("noun_subj")
-        return filler["lemma"] if filler else None
 
     def next_partner(ct: dict) -> dict:
         """Next concrete template in the aspect's rotation with another frame_class.

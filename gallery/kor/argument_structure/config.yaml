@@ -432,11 +432,12 @@ past_test:
   templates_output: "concrete_template_scores/past_templates.jsonl"
   templates_summary: "concrete_template_scores/past_templates_summary.json"
   pairs_summary: "items/2afc_pairs_selection.json"   # pairs go to paths.2afc_pairs
-  n_lists: 27                  # must match PAST_N_LISTS in the Makefile
+  n_lists: 27                  # also the list count for make lists-past
   pair_candidate_factor: 3     # candidate pairs per selected pair (pool for the bins)
   template_candidate_factor: 8 # uniform draws per template picked (filler balancing)
   stem_top_k: 5                # carrier score: stems tried before filling the tense mask
   n_bins: 5                    # score-gap bins per pair type
+  min_verb_coverage: 0.99      # make check-data fails below this share of verbs
   subject_mismatch_cost: 0.05  # same_verb partner matching, in carrier-percentile units
   drop_adjectives: true
   score_batch_size: 64
@@ -525,7 +526,10 @@ lists:
 
   # Constraints for list balancing (applied within each split stratum)
   constraints:
-    # Ensure verb uniqueness within lists (use verb for same-verb pairs, verb1 for different-verb pairs)
+    # Verb uniqueness within lists. The expression reads one verb per pair
+    # (verb for same_verb, verb1 for different_verb) and applies within each
+    # split stratum; generate_lists.repair_verb_repeats then removes repeats
+    # of either verb across the merged list.
     - type: "uniqueness"
       property_expression: "item.metadata.get('verb1', item.metadata.get('verb'))"
       description: "No verb appears multiple times in same list"
@@ -578,7 +582,8 @@ lists:
       min_occurrences: 50
       description: "Minimum representation of each quantile bin"
 
-    # Ensure no verb appears in more than 4 lists
+    # Ensure no verb appears in more than 4 lists (counts verb / verb1 only,
+    # not the second verb of a different_verb pair)
     - type: "diversity"
       property_expression: "item.metadata.get('verb1', item.metadata.get('verb'))"
       max_lists_per_value: 4
@@ -612,6 +617,11 @@ simulation:
     device: "mps"                  # cpu, cuda or mps
     num_epochs: 3
     batch_size: 16
+    # dual_encoder + independent encodes each option on its own and trains
+    # through the same path it predicts with. single_encoder + joint trains
+    # on "a b" but predicts on "a [SEP] b" in bead.
+    encoder_mode: "dual_encoder"   # single_encoder or dual_encoder
+    scoring_mode: "independent"    # joint, or independent (dual_encoder only)
 
 # Training Configuration — UNUSED (active learning not ported from English)
 # ============================================================================
@@ -744,11 +754,10 @@ deployment:
   # always builds a local and a JATOS version)
   platform: "jatos"
 
-  # UNUSED: the list count comes from --n-lists (make deployment = 2,
-  # make deployment-full = 16). Was 20, more than the 16 lists that exist.
-  n_lists_to_deploy: 16
+  # generate_deployment.py deploys every list in paths.experiment_lists;
+  # --n-lists takes a random subset instead (make deployment = 2).
 
-  # Random seed for reproducible list selection
+  # Random seed for that subset
   random_seed: 42
 
   # Output directory for deployment files (UNUSED: generate_deployment.py

@@ -6,7 +6,9 @@
 #   make help              - Show available targets
 #   make data              - Quick test run (small scoring sample, 2 lists)
 #   make data-full         - Production run (250 per cell, 16 lists)
+#   make data-past         - Past-tense sampling test (replaces steps 3-5)
 #   make deployment        - jsPsych/JATOS deployment for 2 lists (local test)
+#   make deployment-full   - jsPsych/JATOS deployment for every generated list
 #   make simulate          - Active-learning simulation (klue/roberta-base)
 #   make show-stats        - Show statistics about generated data
 #
@@ -32,8 +34,9 @@ CACHE_DIR        := .cache
 # config.yaml concrete_template_scoring.sample_per_cell)
 QUICK_SAMPLE_PER_CELL := 40
 
-# Past-tense test path: number of lists (must match config.yaml past_test.n_lists)
-PAST_N_LISTS := 27
+# Past-tense test path: number of lists, read from config.yaml past_test.n_lists
+# (expanded only when lists-past runs)
+PAST_N_LISTS = $(shell $(PYTHON) -c "import yaml; print(yaml.safe_load(open('config.yaml'))['past_test']['n_lists'])")
 
 # Legacy exhaustive-fill path limits
 DEFAULT_FILL_LIMIT := 100
@@ -67,6 +70,11 @@ help: ## Show this help message
 		awk 'BEGIN {FS = ":.*?## "}; {printf "  $(YELLOW)%-26s$(NC) %s\n", $$1, $$2}' | \
 		grep -E "\[[0-9]/7\]"
 	@echo ""
+	@echo "$(GREEN)Past-tense sampling test:$(NC)"
+	@grep -E '^[a-zA-Z0-9_-]+:.*?## .*$$' $(MAKEFILE_LIST) | \
+		awk 'BEGIN {FS = ":.*?## "}; {printf "  $(YELLOW)%-26s$(NC) %s\n", $$1, $$2}' | \
+		grep -E "data-past|\[past\]"
+	@echo ""
 	@echo "$(GREEN)Legacy exhaustive-fill path (superseded):$(NC)"
 	@grep -E '^[a-zA-Z0-9_-]+:.*?## .*$$' $(MAKEFILE_LIST) | \
 		awk 'BEGIN {FS = ":.*?## "}; {printf "  $(YELLOW)%-26s$(NC) %s\n", $$1, $$2}' | \
@@ -85,13 +93,14 @@ help: ## Show this help message
 	@echo "$(BLUE)Examples:$(NC)"
 	@echo "  make data                   # Quick test run (40 per cell, 2 lists)"
 	@echo "  make data-full              # Production run (250 per cell, 16 lists)"
+	@echo "  make data-past              # Past-tense sampling test (past_test.n_lists lists)"
 	@echo "  make deployment             # Deployment for 2 lists (local test)"
-	@echo "  make deployment-full        # Deployment for all 16 lists"
+	@echo "  make deployment-full        # Deployment for every generated list"
 	@echo "  make show-stats             # Counts for all generated files"
 	@echo ""
 
 .PHONY: all
-all: data-full deployment-full ## Run the full production pipeline including deployment of all 16 lists
+all: data-full deployment-full ## Run the full production pipeline including deployment of every list
 	@echo "$(GREEN)✓ Full pipeline executed successfully$(NC)"
 
 .PHONY: data
@@ -107,7 +116,7 @@ data-full: validate-protocol lexicons templates-full score-concrete-templates bi
 # ============================================================================
 
 .PHONY: data-past
-data-past: validate-protocol lexicons templates-full sample-concrete-templates select-pairs lists-past ## Past-tense test: per-frame sample, carrier score, pairs binned by score gap, 27 lists
+data-past: validate-protocol lexicons templates-full sample-concrete-templates select-pairs lists-past ## Past-tense test: per-frame sample, carrier score, pairs binned by score gap, past_test.n_lists lists
 	@echo "$(GREEN)✓ Past-tense test data generated$(NC)"
 
 .PHONY: validate-protocol
@@ -181,7 +190,7 @@ select-pairs: ## [past] Build, score, bin (by score gap) and select past-tense 2
 	@echo "$(GREEN)✓ Pairs selected -> $(ITEMS_DIR)/2afc_pairs.jsonl$(NC)"
 
 .PHONY: lists-past
-lists-past: ## [past] Partition the past-tense pairs into PAST_N_LISTS (27) lists of 25 + 25
+lists-past: ## [past] Partition the past-tense pairs into past_test.n_lists lists of 25 + 25
 	@echo "$(BLUE)[past] Generating $(PAST_N_LISTS) experiment lists...$(NC)"
 	$(PYTHON) generate_lists.py --n-lists $(PAST_N_LISTS)
 	@echo "$(GREEN)✓ Experiment lists generated$(NC)"
@@ -206,15 +215,15 @@ deployment: ## [7/7] jsPsych/JATOS deployment for 2 lists (local test)
 	@echo "  Open: deployment/local/list_01/index.html"
 
 .PHONY: deployment-full
-deployment-full: ## [7/7] jsPsych/JATOS deployment for all 16 lists
-	@echo "$(BLUE)[7/7] Generating full deployment (16 lists)...$(NC)"
-	$(PYTHON) generate_deployment.py --n-lists 16
+deployment-full: ## [7/7] jsPsych/JATOS deployment for every generated list
+	@echo "$(BLUE)[7/7] Generating full deployment (every list)...$(NC)"
+	$(PYTHON) generate_deployment.py
 	@echo "$(GREEN)✓ Full deployment generated$(NC)"
 
 .PHONY: deployment-local-only
-deployment-local-only: ## [7/7] Local-only deployment for all 16 lists (no JATOS .jzip export)
+deployment-local-only: ## [7/7] Local-only deployment for every generated list (no JATOS .jzip export)
 	@echo "$(BLUE)[7/7] Generating local-only deployment...$(NC)"
-	$(PYTHON) generate_deployment.py --n-lists 16 --no-jatos
+	$(PYTHON) generate_deployment.py --no-jatos
 	@echo "$(GREEN)✓ Local deployment generated$(NC)"
 
 # ============================================================================
@@ -273,10 +282,11 @@ fill-templates-full: ## Legacy: fill all frames with all verbs (very slow)
 # ============================================================================
 
 .PHONY: lint
-lint: ## Run ruff linting on all pipeline scripts
+lint: ## Run ruff linting on the pipeline scripts (not the legacy fill path)
 	@echo "$(BLUE)Running linting checks...$(NC)"
-	$(PYTHON) -m ruff check \
+	uv run --project $(PROJECT_ROOT) --extra dev python -m ruff check \
 		protocol.py \
+		check_data.py \
 		generate_lexicons.py \
 		generate_templates.py \
 		score_concrete_templates.py \
@@ -289,9 +299,15 @@ lint: ## Run ruff linting on all pipeline scripts
 		simulate_pipeline.py
 	@echo "$(GREEN)✓ Linting checks passed$(NC)"
 
+.PHONY: check-data
+check-data: ## Check the generated pairs and lists (sizes, balance, repeats, coverage)
+	@echo "$(BLUE)Checking generated pairs and lists...$(NC)"
+	$(PYTHON) check_data.py
+	@echo "$(GREEN)✓ Data checks passed$(NC)"
+
 .PHONY: check
-check: lint ## Run static analysis
-	@echo "$(GREEN)✓ Static analysis passed$(NC)"
+check: lint validate-protocol check-data ## Run every check: lint, protocol, generated data
+	@echo "$(GREEN)✓ All checks passed$(NC)"
 
 # ============================================================================
 # Data Inspection Targets
@@ -388,6 +404,7 @@ show-config: ## Show key pipeline configuration values
 			p['same_verb_per_concrete_template'], 'same_verb | drop_adjectives:', p['drop_adjectives']); \
 		print(''); \
 		print('Lists:', l['n_lists'], 'x', l['items_per_list'], '| split:', l['split_by']['per_list']); \
+		print('Past-tense test lists:', c['past_test']['n_lists'], '| score-gap bins:', c['past_test']['n_bins']); \
 		print('Quantile bins (lm_score_diff):', l['quantile_bins']); \
 		print(''); \
 		print('Deployment title:', e['title'], '| language:', e['language'])"

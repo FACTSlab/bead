@@ -46,6 +46,7 @@ from create_concrete_template_pairs import (
     VerbDeck,
     load_verb_forms,
     score_specs,
+    subject,
     to_item,
 )
 from score_concrete_templates import MODEL_NAME, load_templates
@@ -57,12 +58,6 @@ from bead.resources.template import Template
 logger = logging.getLogger(__name__)
 
 FORM = "PST"
-
-
-def subject(ct: dict) -> str | None:
-    """Return the subject noun lemma of a concrete template, if any."""
-    filler = ct["slot_fillers"].get("noun_subj")
-    return filler["lemma"] if filler else None
 
 
 def split_by_frame(
@@ -94,7 +89,6 @@ def match_partners(
     + ``mismatch_cost`` if the subject nouns differ. Returns the pairs and the
     number of anchors left without a partner.
     """
-    alive = list(range(len(pool)))
     used: set[int] = set()
     pairs: list[tuple[dict, dict]] = []
     unmatched = 0
@@ -105,8 +99,10 @@ def match_partners(
             continue
         used.add(i)
         anchor = pool[i]
-        alive = [j for j in alive if j not in used]
-        options = [j for j in alive if pool[j]["frame_class"] != anchor["frame_class"]]
+        options = [
+            j for j in range(len(pool))
+            if j not in used and pool[j]["frame_class"] != anchor["frame_class"]
+        ]
         if not options:
             unmatched += 1
             continue
@@ -209,6 +205,9 @@ def select(
         for b in range(1, n_bins + 1):
             need[(pair_type, b)] = base + (1 if b <= extra else 0)
     tiebreak = [rng.random() for _ in specs]
+    verbs = [spec_verbs(spec) for spec in specs]
+    frames = [spec_frames(spec) for spec in specs]
+    fillers = [spec_fillers(spec) for spec in specs]
     verb_use: Counter[str] = Counter()
     frame_use: Counter[str] = Counter()
     filler_use: Counter[tuple[str, str, str]] = Counter()
@@ -220,18 +219,18 @@ def select(
             best = min(
                 cells[cell],
                 key=lambda i: (
-                    sum(verb_use[v] for v in spec_verbs(specs[i])),
-                    sum(frame_use[f] for f in spec_frames(specs[i])),
-                    sum(filler_use[f] for f in spec_fillers(specs[i])),
+                    sum(verb_use[v] for v in verbs[i]),
+                    sum(frame_use[f] for f in frames[i]),
+                    sum(filler_use[f] for f in fillers[i]),
                     tiebreak[i],
                 ),
             )
             cells[cell].remove(best)
             need[cell] -= 1
             chosen.append(best)
-            verb_use.update(spec_verbs(specs[best]))
-            frame_use.update(spec_frames(specs[best]))
-            filler_use.update(spec_fillers(specs[best]))
+            verb_use.update(verbs[best])
+            frame_use.update(frames[best])
+            filler_use.update(fillers[best])
     short = {f"{t}|{b}": n for (t, b), n in need.items() if n > 0}
     if short:
         logger.warning(f"Bins short of candidates: {short}")

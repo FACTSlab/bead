@@ -34,6 +34,11 @@ from bead.templates.strategies import MixedFillingStrategy
 logger = logging.getLogger(__name__)
 
 
+def is_noun_slot(slot_name: str) -> bool:
+    """Whether a slot holds a noun: noun_* or the complement subject."""
+    return slot_name.startswith('noun_') or slot_name == 'comp_subj'
+
+
 def count_noun_occurrences(
     slot_fillers: dict[str, LexicalItem],
     template_slots: dict[str, Slot]
@@ -42,7 +47,7 @@ def count_noun_occurrences(
     noun_counts: dict[str, int] = {}
 
     for slot_name in template_slots:
-        if slot_name.startswith('noun_') and slot_name in slot_fillers:
+        if is_noun_slot(slot_name) and slot_name in slot_fillers:
             noun_lemma = slot_fillers[slot_name].lemma
             noun_counts[noun_lemma] = noun_counts.get(noun_lemma, 0) + 1
 
@@ -79,7 +84,7 @@ def render_template_kor(
     # put "다른" on the first mention instead of the second.
     noun_slots_in_order = [
         name for name in re.findall(r"\{(\w+)\}", template_string)
-        if name.startswith('noun_') and name in template_slots
+        if is_noun_slot(name) and name in template_slots
     ]
 
     # Track current occurrence of each noun

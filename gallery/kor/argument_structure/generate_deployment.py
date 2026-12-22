@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import argparse
 import random
+import shutil
 import sys
 import traceback
 from pathlib import Path
@@ -195,8 +196,8 @@ def main() -> None:
     parser.add_argument(
         "--n-lists",
         type=int,
-        default=20,
-        help="Number of lists to randomly select (default: 20)",
+        default=None,
+        help="Number of lists to randomly select (default: every list)",
     )
     parser.add_argument(
         "--output-dir",
@@ -218,7 +219,7 @@ def main() -> None:
     console.rule("[bold]jsPsych/JATOS Deployment Generation[/bold]")
     console.print(f"Base directory: [cyan]{base_dir}[/cyan]")
     console.print(f"Configuration: [cyan]{config_path}[/cyan]")
-    console.print(f"Lists to select: [cyan]{args.n_lists}[/cyan]")
+    console.print(f"Lists to select: [cyan]{args.n_lists or 'all'}[/cyan]")
     console.print(f"Output directory: [cyan]{args.output_dir}[/cyan]\n")
 
     # Load configuration
@@ -239,14 +240,21 @@ def main() -> None:
     lists_path = base_dir / config["paths"]["experiment_lists"]
     all_lists = load_experiment_lists(lists_path)
 
-    # Randomly select subset of lists
-    random.seed(config.get("deployment", {}).get("random_seed", 42))
-    n_lists = min(args.n_lists, len(all_lists))
-    selected_lists = random.sample(all_lists, n_lists)
-    console.print(
-        f"[green]✓[/green] Randomly selected {n_lists} lists from "
-        f"{len(all_lists)} available\n"
-    )
+    # Every list by default; --n-lists takes a random subset (local testing)
+    if args.n_lists is None or args.n_lists >= len(all_lists):
+        selected_lists = all_lists
+    else:
+        random.seed(config.get("deployment", {}).get("random_seed", 42))
+        selected_lists = random.sample(all_lists, args.n_lists)
+    n_lists = len(selected_lists)
+    if n_lists < len(all_lists):
+        console.print(
+            f"[yellow]⚠[/yellow] Randomly selected {n_lists} of "
+            f"{len(all_lists)} lists; the other "
+            f"{len(all_lists) - n_lists} are not deployed\n"
+        )
+    else:
+        console.print(f"[green]✓[/green] Deploying all {n_lists} lists\n")
 
     # Load all 2AFC pairs
     console.rule("[3/6] Loading 2AFC Pairs")
@@ -326,6 +334,12 @@ def main() -> None:
         # Create version-specific output directory
         output_dir = base_dir / args.output_dir / version_name
         output_dir.mkdir(parents=True, exist_ok=True)
+        # Drop lists left by an earlier run with more lists
+        for stale in output_dir.glob("list_*"):
+            if stale.is_dir():
+                shutil.rmtree(stale)
+            else:
+                stale.unlink()
 
         for i, exp_list in track(
             enumerate(selected_lists),
@@ -400,11 +414,12 @@ def main() -> None:
             except Exception as e:
                 console.print(f"[red]✗[/red] Error exporting list {i + 1}: {e}")
                 traceback.print_exc()
+                sys.exit(1)
 
         console.print(f"[green]✓[/green] Exported {n_lists} JATOS packages\n")
     else:
         console.rule("[6/6] Skipping JATOS Export")
-        console.print("[dim]  Use --no-jatos flag to disable JATOS export[/dim]\n")
+        console.print("[dim]  --no-jatos given: no .jzip packages written[/dim]\n")
 
     # Print summary table
     console.rule("[bold]Deployment Summary[/bold]")

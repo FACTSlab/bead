@@ -32,6 +32,11 @@ work there:
 - Temperature is applied by scaling the scores (bead's forced-choice
   simulation ignores its temperature setting).
 - A ``random`` selector is available as a baseline.
+- The model encodes each option separately and scores it with one shared
+  head (``encoder_mode: dual_encoder``, ``scoring_mode: independent``).
+  bead's single-encoder path trains on the two options joined with a space
+  but predicts on them joined with ``[SEP]``, so its test accuracy and pool
+  uncertainties come from an input format the model never saw.
 
 Parameters live in config.yaml ``simulation``; CLI flags override.
 """
@@ -190,6 +195,8 @@ def run_simulation(cfg: dict[str, Any], config_path: Path) -> dict[str, Any]:
         device=mcfg["device"],
         num_epochs=int(mcfg["num_epochs"]),
         batch_size=int(mcfg["batch_size"]),
+        encoder_mode=mcfg["encoder_mode"],
+        scoring_mode=mcfg["scoring_mode"],
         mixed_effects=MixedEffectsConfig(mode="fixed"),
     ))
     sampler = UncertaintySampler(

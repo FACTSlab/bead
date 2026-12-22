@@ -11,6 +11,7 @@ import argparse
 import random
 import sys
 import traceback
+from collections import Counter
 from pathlib import Path
 from uuid import UUID, uuid4
 
@@ -227,6 +228,65 @@ def _cover_first(
     return front + rest
 
 
+def item_verbs(item_metadata: dict) -> set[str]:
+    """Every verb lemma a pair shows (both options)."""
+    meta = item_metadata["metadata"]
+    return {
+        str(meta[key])
+        for key in ("verb_a", "verb_b", "verb1", "verb2", "verb")
+        if meta.get(key)
+    }
+
+
+def repair_verb_repeats(
+    list_refs: list[list[UUID]], metadata_dict: dict[UUID, dict]
+) -> tuple[int, int]:
+    """Swap pairs between lists, in place, until no list shows a verb twice.
+
+    The uniqueness list constraint reads one verb per pair and is applied
+    within each split stratum, so the second verb of a different_verb pair
+    and repeats across strata go unchecked. A pair whose verb repeats is
+    swapped with a pair of the same pair_type and quantile from another list
+    when the swap leaves neither list with a repeat of the swapped verbs, so
+    list composition is unchanged. Returns (swaps, repeats left).
+    """
+    def stratum(item_id: UUID) -> tuple:
+        meta = metadata_dict[item_id]["metadata"]
+        return meta.get("pair_type"), meta.get("quantile")
+
+    def verbs(item_id: UUID) -> set[str]:
+        return item_verbs(metadata_dict[item_id])
+
+    use = [Counter(v for i in refs for v in verbs(i)) for refs in list_refs]
+
+    def fits(li: int, incoming: UUID, leaving: UUID) -> bool:
+        return all(use[li][v] - (v in verbs(leaving)) == 0 for v in verbs(incoming))
+
+    swaps = 0
+    for a, refs_a in enumerate(list_refs):
+        for pos_a, item in enumerate(refs_a):
+            if all(use[a][v] == 1 for v in verbs(item)):
+                continue
+            partner = next((
+                (b, pos_b)
+                for b, refs_b in enumerate(list_refs) if b != a
+                for pos_b, other in enumerate(refs_b)
+                if stratum(other) == stratum(item)
+                and fits(a, other, item) and fits(b, item, other)
+            ), None)
+            if partner is None:
+                continue
+            b, pos_b = partner
+            other = list_refs[b][pos_b]
+            refs_a[pos_a], list_refs[b][pos_b] = other, item
+            use[a].subtract(verbs(item))
+            use[a].update(verbs(other))
+            use[b].subtract(verbs(other))
+            use[b].update(verbs(item))
+            swaps += 1
+    return swaps, sum(1 for u in use for n in u.values() if n > 1)
+
+
 def split_partition(
     partitioner: ListPartitioner,
     item_uuids: list[UUID],
@@ -247,7 +307,8 @@ def split_partition(
     stratum into n_lists x per_list and concatenating gives every list
     exactly the configured counts and size. List constraints still apply
     within each stratum (a balance constraint on the split property itself
-    is dropped -- it is satisfied by construction).
+    is dropped -- it is satisfied by construction). Verbs repeated within a
+    merged list are then swapped out (repair_verb_repeats).
 
     Each stratum's pool is a seeded random sample, except that it first takes
     one random item for every value of each ``cover_expressions`` property
@@ -304,11 +365,21 @@ def split_partition(
             f"  • {value}: {needed} items -> {n_lists} lists x {count}"
         )
 
+    list_refs = [
+        [ref for lists in per_stratum for ref in lists[i].item_refs]
+        for i in range(n_lists)
+    ]
+    swaps, repeats = repair_verb_repeats(list_refs, metadata_dict)
+    mark = "[yellow]⚠[/yellow]" if repeats else "[green]✓[/green]"
+    console.print(
+        f"  {mark} verbs repeated within a list after merging: {repeats} "
+        f"({swaps} pairs swapped between lists)"
+    )
+
     merged = []
     for i in range(n_lists):
-        refs = tuple(ref for lists in per_stratum for ref in lists[i].item_refs)
         merged_list = per_stratum[0][i].with_(
-            item_refs=refs,
+            item_refs=tuple(list_refs[i]),
             list_constraints=tuple(list_constraints),
             list_metadata={
                 **per_stratum[0][i].list_metadata,

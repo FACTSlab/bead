@@ -102,7 +102,7 @@ Open `deployment/local/list_01/index.html` in a browser to try the experiment.
 
 ```bash
 make data-full         # 250 concrete templates per cell, 16 lists
-make deployment-full   # Deployment for all 16 lists
+make deployment-full   # Deployment for every generated list
 # or both at once:
 make all
 ```
@@ -137,7 +137,7 @@ Generates 9 JSONL files under `lexicons/`:
 
 | File | Entries | Contents |
 |------|---------|----------|
-| `verbs.jsonl` | 10,012 (2,674 lemmas) | UniMorph Korean predicates (1,988 verbs + 686 adjectives) in present, past, adnominal and `-고` forms |
+| `verbs.jsonl` | 10,012 (2,674 lemmas) | UniMorph Korean predicates (1,988 verbs + 686 adjectives) in present, past, adnominal and `-고` forms. Built from a pinned commit of `unimorph/kor`; the run stops without overwriting the file if the download fails |
 | `bleached_nouns.jsonl` | 19 | Placeholder nouns in 7 semantic classes (animate, inanimate object, location, temporal, abstract, event, quantity) |
 | `bleached_verbs.jsonl` | 7 | Semantically light verbs (하다, 가지다, 가다, 얻다, 만들다, 일어나다, 오다) |
 | `bleached_adjectives.jsonl` | 10 | Light adjectives |
@@ -268,7 +268,7 @@ Output: `items/2afc_pairs.jsonl` (504 × 2 = **1,008 pairs**, 1,512 distinct ver
 make lists             # Partition pairs into 2 lists (quick test)
 make lists-full        # Partition pairs into 16 lists (config default)
 make deployment        # Build jsPsych experiment for 2 lists (local test)
-make deployment-full   # Build jsPsych experiment for all 16 lists
+make deployment-full   # Build jsPsych experiment for every generated list
 ```
 
 **Composition:** 16 lists × 50 = 800 of the 1,008 pairs. Each pair type is handled separately (`split_by`, seed 42):
@@ -277,11 +277,13 @@ make deployment-full   # Build jsPsych experiment for all 16 lists
 3. Keep the first 16 × 25 = 400 pairs. The other 104 are unused.
 4. Partition them into 16 lists of 25 with bead's `balanced` strategy, under the list constraint that no verb repeats within a list.
 5. Merge list *i* of each pair type, so every list has exactly 25 `same_verb` + 25 `different_verb` pairs.
+6. Swap out verb repeats. The list constraint reads one verb per pair and applies within a pair type, so a merged list can still show a verb twice. Such a pair is swapped with a pair of the same type and quantile from another list.
 
 **Constraints that are recorded but not enforced:**
 - The `grouped_quantile` (score-difference) and frame `diversity` list constraints are recorded on the lists, but bead's partitioner doesn't act on them.
 - The batch constraints are checked and reported, not enforced by swapping items: every frame appears, pair types split 50/50, each quantile appears at least 50 times, and no verb is in more than 4 lists.
 - The quantile spread of the lists is therefore whatever the random draw gives. The 2-list test run can't meet the frame-coverage and quantile constraints and shows ⚠ for them.
+- **Deployment:** `generate_deployment.py` builds every list in `lists/experiment_lists.jsonl` and replaces the previous build. `--n-lists N` builds a random N of them instead, for local testing. It exits with an error if a list fails to generate or export.
 - **Language:** all participant-facing text is Korean (title 문장 비교 실험, buttons 이전/다음/실험 시작, labels 문장 1/문장 2/선택, progress 진행률), set in `deployment.experiment`. The question above each pair, 어느 문장이 더 자연스러운가요?, comes from the `protocol:` section (see below).
 - **Prolific:** set `deployment.jspsych.prolific_completion_code` to redirect participants on completion.
 
@@ -299,7 +301,7 @@ The 2AFC question is declared once in the `protocol:` section of `config.yaml` a
 
 1. The pairs are split into a held-out test set (150), an initial labeled set (100) and a pool (the rest).
 2. Simulated annotators pick between a pair's two sentences with probability softmax(score / temperature), from the pairs' rarity-corrected verb scores. Their agreement with each other (percentage agreement) is the "human" ceiling.
-3. A forced-choice model (`klue/roberta-base`, bead's `ForcedChoiceModel`) is trained on the labeled judgments, and its accuracy is measured on the test set.
+3. A forced-choice model (`klue/roberta-base`, bead's `ForcedChoiceModel`, each option encoded separately and scored by one shared head) is trained on the labeled judgments, and its accuracy is measured on the test set.
 4. The 50 pool pairs the model is least sure about are annotated next, and training repeats, for up to 10 rounds or until accuracy is within 0.05 of the annotators' agreement.
 
 ```bash
@@ -370,7 +372,7 @@ Outputs: `items/2afc_pairs.jsonl` (the same file and format as stage 5, so stage
 
 ### Step 3 — Lists (`make lists-past`)
 
-Stage 6 with 27 lists of 25 + 25, every selected pair used. `PAST_N_LISTS` in the `Makefile` must match `past_test.n_lists`. For deployment, run `uv run python generate_deployment.py --n-lists 27`, or `make deployment` for 2 lists.
+Stage 6 with 27 lists of 25 + 25, every selected pair used. `make lists-past` reads the list count from `past_test.n_lists`. For deployment, run `make deployment-full` (every list), or `make deployment` for 2 lists.
 
 ### Results (seed 42)
 
@@ -378,14 +380,14 @@ Stage 6 with 27 lists of 25 + 25, every selected pair used. `PAST_N_LISTS` in th
 |---|---|
 | Concrete templates sampled | 6,075; all 2,584 filler positions covered |
 | Pairs | 1,350 = 675 `different_verb` + 675 `same_verb`, exactly 135 per bin per type |
-| Verbs | 1,974 / 1,988 (99.3%); 51 appear twice, 14 are missing |
-| Frames | 46 / 46, with 14–48 template slots each |
-| Filler positions in the selected pairs | 2,467 / 2,584 (95.5%) |
-| `same_verb` partners | Mean carrier-percentile gap 0.0075; 637 / 675 share the subject noun |
-| Lists | 27 × 50; all batch constraints met (frame coverage, 50/50 pair types, quantile counts, verb spread) |
+| Verbs | 1,962 / 1,988 (98.7%); 63 appear twice, 26 are missing |
+| Frames | 46 / 46, with 14–50 template slots each |
+| Filler positions in the selected pairs | 2,458 / 2,584 (95.1%) |
+| `same_verb` partners | Mean carrier-percentile gap 0.0078; 640 / 675 share the subject noun |
+| Lists | 27 × 50; no verb twice in a list; all batch constraints met (frame coverage, 50/50 pair types, quantile counts, verb spread) |
 
 **Known gaps:**
-- **Missing verbs.** Only 37 verb slots are spare, so the last 14 verbs can't be placed without unbalancing the bins.
+- **Missing verbs.** Only 37 verb slots are spare, so the last 26 verbs can't be placed without unbalancing the bins.
 - **Filler coverage** is partly lost at selection, where fillers are only the third tie-breaker.
 - **Duplicated code.** The old stages 3–5 still exist alongside this path; `select_pairs.py` reuses helpers from `create_concrete_template_pairs.py` and `score_concrete_templates.py`.
 
@@ -442,7 +444,7 @@ make simulate / simulate-baseline / simulate-quick
 ```bash
 make show-stats                  # Count entries at each pipeline stage
 make show-config                 # Print key config values
-make lint                        # Ruff on all pipeline scripts
+make lint                        # Ruff on the pipeline scripts (not the legacy fill path)
 make clean                       # Remove generated items and model cache
 make clean-concrete-templates    # Remove concrete-template scores and selections
 make clean-all                   # Remove all generated files
