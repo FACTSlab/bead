@@ -11,7 +11,7 @@ import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from exp_g.analyze_g import compare  # noqa: E402
+from exp_g.analyze_g import compare, unrated_measures  # noqa: E402
 from exp_g.design_g import (  # noqa: E402
     draw_g1,
     draw_g2,
@@ -65,3 +65,18 @@ def test_compare_finds_a_better_arm_and_no_difference() -> None:
         assert row["p_permutation"] < 0.02
     for row in compare(arm(1.0), arm(1.0), gold, settings):
         assert row["ci_low"] < 0 < row["ci_high"]
+
+
+def test_unrated_measures_ignore_the_rated_cells() -> None:
+    """Wrong scores on rated cells and on other verbs do not count."""
+    gold = np.random.default_rng(0).normal(size=(20, 10))
+    rated = np.zeros(gold.shape, dtype=bool)
+    for i in range(20):
+        rated[i, [i % 10, (i + 3) % 10]] = True
+    verbs = np.arange(15)
+    scores = np.where(rated, -100 * gold, gold)
+    scores[15:] = 0
+    by_frame, by_verb = unrated_measures([scores, -gold], gold, rated, verbs)
+    assert np.allclose(by_frame, [1, -1])
+    assert np.allclose(by_verb[:, :15], [[1], [-1]])
+    assert np.isnan(by_verb[:, 15:]).all()

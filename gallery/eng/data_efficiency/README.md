@@ -24,7 +24,7 @@ Each experiment has its own folder:
 | `exp_e/e1/` | **E-1. Verb cross-validation on all the data**: 10 models, each holding out 100 verbs | done |
 | `exp_e/e2/` | **E-2. Leave one frame out, on held-out verbs**: 50 models, each missing one frame, against a model that saw every frame | done |
 | `exp_f/` | **F. Frame and verb families**: training on one member of every family vs an equally large random sample, with families from the ratings (a) or from linguistic classes (b), for frames (F-1) and verbs (F-2) | done |
-| `exp_g/` | **G. Verb coverage**: every verb in a few frames vs a few verbs in every frame at equal ratings (G-1), and training without one kind of verb (G-2) | built, not run |
+| `exp_g/` | **G. Verb coverage**: every verb in a few frames vs a few verbs in every frame at equal ratings (G-1), and training without one kind of verb (G-2) | done |
 
 `shared/` holds the dataset loaders, the rating-pair helpers of E and F, the zero-shot baseline and the A–D training pipeline; `tests/` holds the tests of E-1, E-2, F, G and the shared code.
 
@@ -35,6 +35,8 @@ Each experiment has its own folder:
 - **Frames transfer by similarity (C, E-2).** Unseen frames close to the trained ones score almost as well as trained frames; far ones, the passives and `S, I V`, stay at zero-shot when only active frames are trained.
 - **Which frames are trained matters when few are (F-1).** With 5–6 training frames, one frame from each family found from the ratings beats 6 random frames by +0.05 within-frame ρ (F-1a). Families from the frame tree give +0.02 with an interval that includes 0 (F-1b), because a random sample already covers the two large families.
 - **Among clause-embedding verbs, which ones are trained does not (F-2).** One verb from each of 87 families, from the ratings or from VerbNet, scores the same as 87 random verbs (within ±0.005). 87 random verbs on all 50 frames already reach 0.71–0.72, 95% of the full model's 0.751 with 12% of its ratings. This does not show that verb choice is unimportant in a broader sample of verbs.
+- **At equal ratings, many verbs in a few frames is at least as good as a few verbs in every frame (G-1).** 750 verbs × 6 frames beats 87 verbs × 50 frames by +0.02 within-frame ρ on unseen verbs and matches it on within-verb ρ. Random frames do as well as one frame per PCA family.
+- **Leaving out a whole kind of verb hurts that kind (G-2).** Within-verb ρ falls by 0.049 on psych verbs and 0.026 on communication verbs, compared with leaving out equally many random verbs. Other verbs show no clear change.
 - **Wide or deep makes little difference (A–D).** At a fixed number of ratings, rating many sentences once and rating few sentences five times give the same accuracy on frames like the training data. Wide is ahead by +0.05 to +0.07 on unlike frames with the per-sentence scorer, and the number of ratings matters more than their shape.
 - **A per-sentence scorer beats a pair-input classifier (A + B).** Scoring each sentence alone gives higher E1 at every budget below the full pool and is the only one of the two that transfers to unseen frames. This comparison is confounded: bead joins the two sentences differently when training and when predicting with the pair input ([FACTSlab/bead#19](https://github.com/FACTSlab/bead/issues/19)), which may lower A's scores.
 
@@ -193,7 +195,43 @@ G asks how ratings should be spread over verbs, with two comparisons. Every run 
 
 **G-2, left-out verb kind.** Does a model predict a kind of verb that it never trained on? The kinds are psych verbs (VerbNet group 31) and communication verbs (group 37). `kind_out` trains without the kind's verbs (177 psych or 136 communication verbs), `random_out` without equally many random training verbs, both on all 50 frames. The kind's verbs are also left out of both arms' dev set. 10 runs per kind and arm. The test is on the kind's test verbs (43 psych, 36 communication), with the other test verbs next to it for comparison. With so few verbs, only fairly large differences can be detected.
 
-The analysis compares the arms' mean pooled, within-frame and within-verb ρ. CIs resample test verbs and, per arm, its runs; p-values permute the runs' arm labels. All verbs here are clause-embedding, so G cannot show how a model does on verbs that are not.
+The analysis compares the arms' mean pooled, within-frame and within-verb ρ. CIs resample test verbs and, per arm, its runs; p-values permute the runs' arm labels. All verbs here are clause-embedding, so G cannot show how a model does on verbs that are not. Intervals and p-values are not corrected for the number of comparisons.
+
+**G-1 results.** Mean ρ on the 200 test verbs, and the difference from the dense arm with its 95% CI:
+
+| | Dense | Sparse, random frames | Sparse, one frame per family |
+|---|---|---|---|
+| Pooled | 0.717 | 0.727; +0.010 [−0.002, 0.021] | 0.728; +0.011 [0.001, 0.020] |
+| Within-frame | 0.602 | 0.622; +0.019 [0.008, 0.031] | 0.623; +0.021 [0.010, 0.032] |
+| Within-verb | 0.679 | 0.683; +0.004 [−0.009, 0.015] | 0.682; +0.003 [−0.006, 0.012] |
+
+- **Sparse ranks verbs within a frame better** and ranks frames within a verb about equally well.
+- **Random frames are enough.** The two sparse arms differ by at most 0.002 on every measure, and every interval includes 0.
+- **The dense runs were trained on other hardware.** One of them, retrained on the sparse runs' machine, differs from the original by at most 0.004.
+
+**Filling in the unrated frames.** The sparse arms rate each training verb in 6 frames. This table tests the same models on those verbs' other 44 frames. The dense model of the same draw never saw these verbs (the verbs it trained on are left out), and the frame mean ranks every verb's frames by their average rating in the sparse training data.
+
+| Random-frames arm | Within-frame ρ | Within-verb ρ | Sparse − this, within-verb |
+|---|---|---|---|
+| Sparse model | 0.667 | 0.686 [0.675, 0.697] | |
+| Dense model, verb unseen | 0.629 | 0.677 [0.667, 0.688] | +0.009 [0.000, 0.018] |
+| Frame mean | | 0.447 [0.428, 0.465] | +0.239 [0.222, 0.257] |
+
+- **The model fills the gaps far better than the frame means do**, so it predicts how a verb departs from the average verb.
+- **A verb's own 6 ratings help little with ranking its other frames.** Within-verb ρ is 0.009 above the dense model's, with an interval that just includes 0. The family arm gives the same picture (0.686 against 0.678).
+
+**G-2 results.** `kind_out` − `random_out`, with 95% CIs:
+
+| Test verbs | Pooled | Within-frame | Within-verb |
+|---|---|---|---|
+| Psych (43) | −0.042 [−0.070, −0.014] | −0.013 [−0.039, 0.016] | −0.049 [−0.077, −0.025] |
+| Not psych (157) | +0.004 [−0.006, 0.014] | +0.006 [−0.006, 0.019] | +0.005 [−0.005, 0.017] |
+| Communication (36) | −0.021 [−0.047, 0.000] | −0.022 [−0.062, 0.014] | −0.026 [−0.052, −0.006] |
+| Not communication (164) | −0.005 [−0.017, 0.007] | −0.001 [−0.014, 0.010] | −0.004 [−0.015, 0.008] |
+
+- **A missing kind costs most in ranking the frames within its verbs.** Within-verb ρ falls from 0.671 to 0.621 for psych verbs and from 0.753 to 0.727 for communication verbs.
+- **The loss is partial.** The models still rank a missing kind's frames well above chance.
+- **This qualifies F-2.** Which verbs are trained matters little when every kind is represented, and matters when a kind is missing.
 
 ## Layout and pipeline
 
@@ -239,7 +277,7 @@ uv run --with matplotlib python -m exp_f.figures_f   # -> exp_f/results/figures/
 uv run python -m exp_g.design_g                 # exp_g/items/design_g.json: 70 runs (G-1 sparse 0-19, G-2 20-59, G-1 dense retrained 60-69, optional)
 uv run python -m exp_g.train_g --run 0          # run 0 -> exp_g/results/runs/g1_sparse_random_d00/
 ./exp_g/run_local.sh 0 19                       # runs 0-19 one after another; finished runs are skipped
-uv run python -m exp_g.analyze_g                # -> exp_g/results/analysis/g_{runs,summary}.csv (works on partial runs)
+uv run python -m exp_g.analyze_g                # -> exp_g/results/analysis/g_{runs,summary,fill}.csv (works on partial runs)
 uv run pytest tests/ --no-cov
 ./check.sh                                      # lint and every test, A-D's included
 uv run python check_results.py                  # rerun E-2's and F's analyses, compare with reference_tables/ (~2 min; --update replaces it)
